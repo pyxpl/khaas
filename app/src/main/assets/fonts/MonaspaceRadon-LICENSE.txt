@@ -1,0 +1,4 @@
+Monaspace Radon is Copyright (c) 2023, GitHub, https://github.com/githubnext/monaspace, with Reserved Font Name "Monaspace".
+Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full text is at
+https://github.com/githubnext/monaspace/blob/main/LICENSE
+The bundled files are subsets (fewer glyphs) of the original Bold and Bold Italic fonts.
