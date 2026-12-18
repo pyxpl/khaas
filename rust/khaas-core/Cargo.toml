@@ -1,0 +1,19 @@
+[package]
+name = "khaas-core"
+version = "1.0.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# none on purpose: nothing to audit, nothing to download
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "unwind"   # required so a panic can be caught at the FFI boundary
+strip = "debuginfo"
