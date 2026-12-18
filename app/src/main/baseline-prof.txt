@@ -1,0 +1,5 @@
+# Baseline profile: tells Android to pre-compile the start-up path of Khaas (and the code the first screens use) at install time,
+# so the first launch does not run in the slow interpreter. Compose / Media3 / Room ship their own profiles for their code.
+# Every class and method of the app is marked hot-and-startup ("HSP"); R8 has already removed what is unused.
+HSPLcom/khaas/player/**;->**(**)**
+Lcom/khaas/player/**;
