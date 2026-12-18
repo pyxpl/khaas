@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Khaas" parent="android:Theme.Material.NoActionBar">
+        <!-- the window is dark from the very first frame (no white flash), and the system start-up screen matches it -->
+        <item name="android:windowBackground">@color/khaas_window</item>
+        <item name="android:windowSplashScreenBackground">@color/khaas_window</item>
+        <item name="android:colorBackground">@color/khaas_window</item>
+    </style>
+</resources>
