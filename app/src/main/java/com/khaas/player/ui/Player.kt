@@ -274,7 +274,7 @@ private enum class Slot { TOP, ART, INFO, CTRL, LYRICS }
             },
             info = {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                    Box(Modifier.morph("title", true)) { TitleBlock(now, onArtist = { vm.openArtist(now.artist); onClose() }) }
+                    Box(Modifier.morph("title", true)) { TitleBlock(now, vm, onArtist = { vm.openArtist(now.artist); onClose() }, onTag = { vm.openTag(it); onClose() }) }
                 }
             },
             ctrl = {
@@ -360,7 +360,7 @@ private enum class Slot { TOP, ART, INFO, CTRL, LYRICS }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                 ArtWithCrowd(vm, now, p.animatedArt, Modifier.size(minOf(maxWidth, maxHeight)).morph("art", true), gestures, crowd, p.onlineArt)
             }
-            Box(Modifier.morph("title", true)) { TitleBlock(now, onArtist = { vm.openArtist(now.artist); onClose() }) }
+            Box(Modifier.morph("title", true)) { TitleBlock(now, vm, onArtist = { vm.openArtist(now.artist); onClose() }, onTag = { vm.openTag(it); onClose() }) }
             SeekBar(vm)
             Controls(vm, now)
             ExtraControls(vm)
@@ -493,11 +493,17 @@ private enum class Slot { TOP, ART, INFO, CTRL, LYRICS }
     }
 }
 
-@Composable fun TitleBlock(now: Now, onArtist: (() -> Unit)? = null) {
+@Composable fun TitleBlock(now: Now, vm: PlayerVM? = null, onArtist: (() -> Unit)? = null, onTag: ((com.khaas.player.data.Tag) -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Text(now.title, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(now.artist, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
             modifier = if (onArtist != null) Modifier.clickable(onClick = onArtist) else Modifier)
+        if (vm != null && LocalShowSongTags.current) {
+            val tagMap by vm.tagMap.collectAsState()
+            val tags = tagMap[now.mediaId].orEmpty()
+            // little clickable tags under the artist: tap one to see every song with that tag
+            if (tags.isNotEmpty()) Box(Modifier.padding(top = 5.dp)) { CompactTags(tags) { tg -> onTag?.invoke(tg) } }
+        }
         now.quality?.let { q ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
                 q.badge()?.let { Text(it, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) }
@@ -1117,7 +1123,7 @@ fun currentIndex(lines: List<LyricLine>, pos: Long): Int {
         }
         itemsIndexed(vm.upNext, key = { _, q -> q.index }) { _, q ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { vm.playQueueIndex(q.index) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Thumb(vm, q.mediaId, Modifier.size(44.dp), label = q.title, small = true)
+                Thumb(vm, q.mediaId, Modifier.size(44.dp), artist = q.artist, album = q.album, label = q.album.ifBlank { q.title }, small = true)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(q.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)

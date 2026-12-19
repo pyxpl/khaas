@@ -198,7 +198,7 @@ private val LkSheet = Color(0xFF11151F)
                     if (wide && maxWidth <= maxHeight * 1.1f) {
                         val coverW = minOf(maxWidth, 560.dp)
                         val want = with(LocalDensity.current) { (infoTopPx + barTop + 24.dp.toPx()).toDp() }
-                        val coverH = (if (infoTopPx > 0) want else maxHeight * 0.55f).coerceIn(180.dp, minOf(maxHeight * 0.75f, coverW * 1.5f))
+                        val coverH = (if (infoTopPx > 0) want else maxHeight * 0.55f).coerceIn(180.dp, minOf(maxHeight * 0.62f, coverW * 1.12f + with(LocalDensity.current) { barTop.toDp() }))
                         LkWideCover(now, accent, ink, cream, Modifier.width(coverW).height(coverH).align(Alignment.TopCenter))
                     }
                 }
@@ -211,6 +211,8 @@ private val LkSheet = Color(0xFF11151F)
                     // cover big, a tablet or foldable keeps the column at a phone width, and landscape puts the cover beside the controls.
                     val landscape = maxWidth > maxHeight * 1.1f
                     val s = if (landscape) (maxHeight / 400.dp).coerceIn(0.72f, 1f) else (maxHeight / 740.dp).coerceIn(0.80f, 1.12f)
+                    // with the big cover the clock and date move up and become smaller, so the picture gets the space
+                    val cs0 = if (wide && !landscape) 0.70f else 1f
                     val showClock = extra.lockClock && (landscape || maxHeight >= 560.dp)
                     val showLyrics = extra.lockLyrics && (landscape || maxHeight >= 620.dp)
                     val favs by vm.favIds.collectAsState()
@@ -233,17 +235,17 @@ private val LkSheet = Color(0xFF11151F)
                             Text(
                                 minute.format(clockFmt), maxLines = 1, softWrap = false,
                                 style = TextStyle(
-                                    fontSize = (58f * s).sp, lineHeight = (62f * s).sp, fontWeight = FontWeight.ExtraLight, letterSpacing = (-2).sp,
+                                    fontSize = (58f * s * cs0).sp, lineHeight = (62f * s * cs0).sp, fontWeight = FontWeight.ExtraLight, letterSpacing = (-2).sp,
                                     brush = Brush.verticalGradient(listOf(cream, lerp(cream, accent, 0.45f)))
                                 )
                             )
                             Spacer(Modifier.weight(1f))
-                            Box(Modifier.width(2.dp).height((34f * s).dp).clip(RoundedCornerShape(1.dp)).background(accent.copy(alpha = 0.9f)))
+                            Box(Modifier.width(2.dp).height((34f * s * cs0).dp).clip(RoundedCornerShape(1.dp)).background(accent.copy(alpha = 0.9f)))
                             Spacer(Modifier.width(10.dp))
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(minute.format(dayFmt).uppercase(Locale.getDefault()), fontSize = (13f * s).sp, letterSpacing = 3.sp,
+                                Text(minute.format(dayFmt).uppercase(Locale.getDefault()), fontSize = (13f * s * cs0).sp, letterSpacing = 3.sp,
                                     fontWeight = FontWeight.Bold, color = cream, maxLines = 1)
-                                Text(minute.format(dateFmt).uppercase(Locale.getDefault()), fontSize = (11f * s).sp, letterSpacing = 2.sp,
+                                Text(minute.format(dateFmt).uppercase(Locale.getDefault()), fontSize = (11f * s * cs0).sp, letterSpacing = 2.sp,
                                     color = muted, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
                             }
                         }
@@ -524,10 +526,10 @@ private val LkSheet = Color(0xFF11151F)
             LazyColumn(contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item {
                     val now = vm.now
-                    if (now != null) LockQueueRow("PLAYING NOW", now.title, now.artist, active = true) { }
+                    if (now != null) LockQueueRow(vm, now.mediaId, now.album, "PLAYING NOW", now.title, now.artist, active = true) { }
                 }
                 itemsIndexed(vm.upNext, key = { _, item -> item.index }) { _, item ->
-                    LockQueueRow("${item.index + 1}", item.title, item.artist, active = false) { vm.playQueueIndex(item.index); onDismiss() }
+                    LockQueueRow(vm, item.mediaId, item.album, "${item.index + 1}", item.title, item.artist, active = false) { vm.playQueueIndex(item.index); onDismiss() }
                 }
                 if (vm.upNext.isEmpty()) item {
                     Text("Nothing else is queued.", fontSize = 13.sp, color = LkCream.copy(alpha = 0.55f), modifier = Modifier.padding(vertical = 18.dp))
@@ -537,16 +539,18 @@ private val LkSheet = Color(0xFF11151F)
     }
 }
 
-@Composable private fun LockQueueRow(label: String, title: String, artist: String, active: Boolean, onClick: () -> Unit) {
+@Composable private fun LockQueueRow(vm: PlayerVM, mediaId: Long, album: String, label: String, title: String, artist: String, active: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
             .background(if (active) LkCream.copy(alpha = 0.10f) else LkCream.copy(alpha = 0.035f))
             .clickable(enabled = !active, onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 9.sp, letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold,
-            color = if (active) Color(0xFFFFD9A0) else LkCream.copy(alpha = 0.43f), modifier = Modifier.width(78.dp))
+        Thumb(vm, mediaId, Modifier.size(44.dp), radius = 10.dp, artist = artist, album = album, label = album.ifBlank { title }, small = true)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 9.sp, letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold,
+                color = if (active) Color(0xFFFFD9A0) else LkCream.copy(alpha = 0.43f))
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LkCream, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(artist, fontSize = 11.sp, color = LkCream.copy(alpha = 0.56f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

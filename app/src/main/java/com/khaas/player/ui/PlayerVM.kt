@@ -40,7 +40,7 @@ import kotlinx.coroutines.flow.*
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-class QItem(val index: Int, val mediaId: Long, val title: String, val artist: String)
+class QItem(val index: Int, val mediaId: Long, val title: String, val artist: String, val album: String = "")
 
 sealed interface LyricsUi {
     object Loading : LyricsUi
@@ -414,7 +414,7 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
                         if (info != engineInfo) engineInfo = info
                     }
                 }
-                delay(if (c?.isPlaying == true && loopB > 0L) 60L else if (c?.isPlaying == true) 100L else 1000L)   // 10Hz: lyric lines change on time instead of up to 0.2 s late; 1Hz while paused
+                delay(if (c?.isPlaying == true && loopB > 0L) 60L else if (c?.isPlaying == true) 200L else 1000L)   // 5Hz while playing (the lyric lines already look 0.25 s ahead); 1Hz while paused
             }
         }
     }
@@ -1464,7 +1464,7 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
             i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
             if (i == C.INDEX_UNSET) break
             val mi = c.getMediaItemAt(i)
-            out.add(QItem(i, mi.mediaId.toLongOrNull() ?: -1L, mi.mediaMetadata.title?.toString() ?: "", mi.mediaMetadata.artist?.toString() ?: ""))
+            out.add(QItem(i, mi.mediaId.toLongOrNull() ?: -1L, mi.mediaMetadata.title?.toString() ?: "", mi.mediaMetadata.artist?.toString() ?: "", mi.mediaMetadata.albumTitle?.toString() ?: ""))
             guard++
         }
         upNext = out
