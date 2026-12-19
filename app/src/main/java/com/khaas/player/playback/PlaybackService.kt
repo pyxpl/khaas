@@ -213,7 +213,7 @@ class PlaybackService : MediaSessionService() {
             val bmp = if (id == null) null
                 else if (widgetArtId == id) widgetArt
                 else withContext(Dispatchers.IO) {
-                    runCatching { contentResolver.loadThumbnail(audioUri(id), Size(360, 360), null) }.getOrNull()
+                    runCatching { contentResolver.loadThumbnail(audioUri(id), Size(512, 512), null) }.getOrNull()
                 }.also { widgetArtId = id; widgetArt = it }
             PlayerWidget.update(this@PlaybackService, md?.title?.toString() ?: "Khaas", md?.artist?.toString() ?: "", player.isPlaying, bmp, player.currentPosition, player.duration)
         }
@@ -340,8 +340,13 @@ class PlaybackService : MediaSessionService() {
             val hasNowPlayingWidget = android.appwidget.AppWidgetManager.getInstance(this)
                 .getAppWidgetIds(android.content.ComponentName(this, PlayerWidget::class.java)).isNotEmpty()
             if (hasNowPlayingWidget) widgetProgressJob = scope.launch {
+                val power = getSystemService(android.os.PowerManager::class.java)
+                var wasOff = false
                 while (player.isPlaying) {
-                    delay(3_000)
+                    // Nobody can see the home screen while the screen is off: push nothing, only look again later (saves battery).
+                    if (power?.isInteractive == false) { wasOff = true; delay(5_000); continue }
+                    if (!wasOff) delay(3_000)          // right after the screen turns on the bar is refreshed at once
+                    wasOff = false
                     PlayerWidget.updateProgress(this@PlaybackService, player.currentPosition, player.duration)
                 }
             }

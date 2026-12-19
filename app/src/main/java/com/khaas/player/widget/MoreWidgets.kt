@@ -17,13 +17,14 @@ object MoreWidgets {
         val manager = AppWidgetManager.getInstance(ctx)
         val player = manager.getAppWidgetIds(ComponentName(ctx, PlayerWidget::class.java)).isNotEmpty()
         val quick = manager.getAppWidgetIds(ComponentName(ctx, QuickControlsWidget::class.java)).isNotEmpty()
-        return player || quick
+        return player || quick || PosterWidget.placed(ctx)
     }
 
     fun refreshAll(ctx: Context) {
         val manager = AppWidgetManager.getInstance(ctx)
         val ids = manager.getAppWidgetIds(ComponentName(ctx, QuickControlsWidget::class.java))
         if (ids.isNotEmpty()) push(ctx, manager, ids)
+        PosterWidget.refresh(ctx)
     }
 
     fun push(ctx: Context, manager: AppWidgetManager, ids: IntArray) {

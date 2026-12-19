@@ -106,8 +106,11 @@ object WidgetHub {
         rv.setImageViewBitmap(viewId, bmp)
     }
 
-    fun art(ctx: Context, rv: RemoteViews, cover: Bitmap?, accent: Int, dp: Int, viewId: Int = R.id.w_art) {
-        val bmp = cached("art|$dp") { if (cover != null) WidgetArt.cover(cover, px(ctx, dp)) else WidgetArt.placeholder(px(ctx, dp), accent) }
+    /** [radiusFrac] 0 = square corners, for a cover that runs edge to edge and is clipped by the widget's own outline. */
+    fun art(ctx: Context, rv: RemoteViews, cover: Bitmap?, accent: Int, dp: Int, viewId: Int = R.id.w_art, radiusFrac: Float = 0.2f) {
+        val bmp = cached("art|$dp|$radiusFrac") {
+            if (cover != null) WidgetArt.cover(cover, px(ctx, dp), radiusFrac) else WidgetArt.placeholder(px(ctx, dp), accent, radiusFrac)
+        }
         rv.setImageViewBitmap(viewId, bmp)
         rv.setViewPadding(viewId, 0, 0, 0, 0)
         rv.setInt(viewId, "setBackgroundResource", 0)
@@ -150,6 +153,25 @@ object WidgetHub {
         val pct = if (st.durationMs > 0L) (st.positionMs * 1000L / st.durationMs).toInt().coerceIn(0, 1000) else 0
         rv.setProgressBar(R.id.q_progress, 1000, pct, false)
         rv.setOnClickPendingIntent(R.id.q_root, open(ctx, 101))
+    }
+
+    /**
+     * The Poster widget: the cover is the whole widget (with the lower part sinking into the song colour), plus title,
+     * artist and previous / play / next. No progress bar on purpose: nothing has to be pushed to the home screen while the song plays.
+     */
+    fun poster(ctx: Context, rv: RemoteViews, st: State, cover: Bitmap?) {
+        rv.setTextViewText(R.id.p_title, st.title)
+        rv.setTextViewText(R.id.p_artist, st.artist)
+        val art = cached("poster|240") { if (cover != null) WidgetArt.poster(cover, px(ctx, 240), st.accent) else WidgetArt.placeholder(px(ctx, 240), st.accent, 0f) }
+        rv.setImageViewBitmap(R.id.p_art, art)
+        val play = cached("poster-play|${st.playing}") { WidgetArt.playButton(px(ctx, 46), st.accent, st.playing) }
+        rv.setImageViewBitmap(R.id.p_play, play)
+        rv.setViewPadding(R.id.p_play, 0, 0, 0, 0)
+        rv.setContentDescription(R.id.p_play, if (st.playing) "Pause" else "Play")
+        rv.setOnClickPendingIntent(R.id.p_prev, key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+        rv.setOnClickPendingIntent(R.id.p_play, key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        rv.setOnClickPendingIntent(R.id.p_next, key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT))
+        rv.setOnClickPendingIntent(R.id.p_root, open(ctx, 102))
     }
 
     private fun time(ms: Long): String {

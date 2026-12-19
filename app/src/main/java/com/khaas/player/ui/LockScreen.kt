@@ -9,14 +9,10 @@ import android.os.BatteryManager
 import android.os.SystemClock
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,23 +31,20 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Equalizer
-import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.*
@@ -61,33 +54,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khaas.player.playback.Loudness
 import com.khaas.player.settings.ExtraPrefs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
@@ -100,21 +96,31 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
+// Khaas colours: the cream of the stickman K on the deep navy of the app window (see branding/khaas-mark.svg).
+private val LkCream = Color(0xFFFFF4DF)
+private val LkInk = Color(0xFF080B13)
+private val LkSheet = Color(0xFF11151F)
+
 /**
- * Lock-screen player.
- *  - a slow aurora of the song's colours that swells with the bass (Settings > Lock screen > Moving glow)
- *  - a beat halo: a ring of bars around the cover (Settings: Beat halo), coloured by song / prism / white / LED
- *  - the cover as a soft square, a vinyl that spins up and winds down, or a pulsing orb
- *  - a clock whose digits roll like an odometer, the lyric line sliding in, a morphing play button
- *  - pull up and the whole screen follows your finger, lifts away and unlocks (or springs back if you let go early)
- * One shared frame loop drives every moving part, and it stops by itself when the music is paused and everything has settled.
+ * Lock-screen player, "poster" layout.
+ *  - the cover is the hero: as wide as the screen allows, with a still glow of the song's colour behind it
+ *  - one quiet column of text: the Khaas stickman K and the date on top, the time, the cover, title + artist + heart, a thin seek line,
+ *    the lyric line, previous / play / next, and a bottom row with the queue, the unlock hint and the torch
+ *  - NOTHING moves by default: no endless hint animation, no beat bars, no drifting glow. A cover that dips a little when paused and a
+ *    fade between songs are the only animations, and each one ends by itself
+ *  - the optional motion (Settings > Lock screen: Beat halo, Moving glow, Vinyl) still exists, but runs at about 30 frames a second and
+ *    stops by itself when the music is paused and everything has settled
+ *  - pull up and the whole screen follows your finger, lifts away and unlocks (or springs back if you let go early): unchanged
  */
 @Composable fun LockScreenPlayer(vm: PlayerVM, now: Now, extra: ExtraPrefs, onUnlock: () -> Unit) {
     val ctx = LocalContext.current
     val density = LocalDensity.current.density
+    val outerTypography = MaterialTheme.typography             // keeps the app font (Settings > Fonts) on the lock screen too
     val is24 = remember { DateFormat.is24HourFormat(ctx) }
     val clockFmt = remember(is24) { DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h:mm", Locale.getDefault()) }
-    val dateFmt = remember { DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()) }
+    val dateFmt = remember { DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault()) }
+    val dayFmt = remember { DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()) }
+    val shortFmt = remember { DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()) }
     var minute by remember { mutableStateOf(LocalDateTime.now()) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(AppState.foreground) {
@@ -124,26 +130,31 @@ import kotlin.math.sin
         }
     }
     val accent = now.accent
-    val white = Color(0xFFF5F6FA)
-    val muted = white.copy(alpha = 0.60f)
-    val ink = Color(0xFF080A10)
+    val cream = LkCream
+    val muted = cream.copy(alpha = 0.62f)
+    val ink = LkInk
 
     val vinyl = extra.lockCover == "ROUND"
+    val hidden = extra.lockCover == "HIDDEN"
+    val halo = extra.lockEq || hidden
     val spinSpeed by animateFloatAsState(if (vm.playing && vinyl) 36f else 0f, tween(1700, easing = FastOutSlowInEasing), label = "vinylSpeed")
     val motionOn = extra.lockEq || extra.lockFlow || vinyl
     val m = rememberLockMotion(motionOn, vm) { spinSpeed }
 
-    // Keep the existing pull-up-to-unlock behaviour and its threshold unchanged.
+    // Pull-up-to-unlock: same threshold and feel as before. The finger writes a plain float (no coroutine per touch event);
+    // letting go animates that float with animate().
     val scope = rememberCoroutineScope()
-    val pull = remember { Animatable(0f) }
+    var pullPx by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
     val unlockPx = 105f * density
     val unlock by rememberUpdatedState(onUnlock)
-    val progress: () -> Float = { (pull.value / unlockPx).coerceIn(0f, 1f) }
-    val bob = rememberInfiniteTransition(label = "hint").animateFloat(0f, 1f,
-        infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "hintBob")
+    val progress: () -> Float = { (pullPx / unlockPx).coerceIn(0f, 1f) }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = accent, onSurface = white, onBackground = white, background = ink, surface = Color(0xFF11131A))) {
-        CompositionLocalProvider(LocalDark provides true, LocalContentColor provides white, LocalGlassHaptics provides false) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(primary = accent, onSurface = cream, onBackground = cream, background = ink, surface = LkSheet),
+        typography = outerTypography
+    ) {
+        CompositionLocalProvider(LocalDark provides true, LocalContentColor provides cream, LocalGlassHaptics provides false) {
             Box(
                 Modifier.fillMaxSize().background(ink)
                     .pointerInput(queueOpen) {
@@ -151,138 +162,202 @@ import kotlin.math.sin
                         if (!queueOpen) {
                             var total = 0f
                             detectVerticalDragGestures(
-                                onDragStart = { total = 0f },
+                                onDragStart = { total = 0f; settling?.cancel() },
                                 onDragEnd = {
-                                    scope.launch {
+                                    settling = scope.launch {
                                         if (total < -105f * density) {
-                                            pull.animateTo(unlockPx * 2.2f, tween(170, easing = FastOutSlowInEasing))
+                                            animate(pullPx, unlockPx * 2.2f, animationSpec = tween(170, easing = FastOutSlowInEasing)) { v, _ -> pullPx = v }
                                             unlock()
-                                            delay(500); pull.animateTo(0f, spring(0.8f, 300f))
-                                        } else pull.animateTo(0f, spring(0.6f, 380f))
+                                            delay(500)
+                                            animate(pullPx, 0f, animationSpec = spring(dampingRatio = 0.8f, stiffness = 300f)) { v, _ -> pullPx = v }
+                                        } else animate(pullPx, 0f, animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f)) { v, _ -> pullPx = v }
                                     }
                                 },
-                                onDragCancel = { total = 0f; scope.launch { pull.animateTo(0f, spring(0.6f, 380f)) } }
+                                onDragCancel = {
+                                    total = 0f
+                                    settling = scope.launch { animate(pullPx, 0f, animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f)) { v, _ -> pullPx = v } }
+                                }
                             ) { change, dy ->
                                 change.consume()
                                 total += dy
-                                scope.launch { pull.snapTo((-total * 0.9f).coerceIn(0f, unlockPx * 2.4f)) }
+                                pullPx = (-total * 0.9f).coerceIn(0f, unlockPx * 2.4f)
                             }
                         }
                     }
             ) {
                 Box(Modifier.fillMaxSize().graphicsLayer { val p = progress(); scaleX = 1f + 0.04f * p; scaleY = 1f + 0.04f * p }) {
                     LockBackdrop(extra.lockBg, extra.lockFlow, now, accent, ink, m)
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.20f), Color.Transparent, ink.copy(alpha = 0.54f)))))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent, ink.copy(alpha = 0.62f)))))
                 }
-                Column(
+                BoxWithConstraints(
                     Modifier.fillMaxSize()
-                        .graphicsLayer { val p = progress(); translationY = -pull.value * 0.6f; alpha = 1f - 0.8f * p; scaleX = 1f - 0.035f * p; scaleY = 1f - 0.035f * p }
-                        .statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .graphicsLayer { val p = progress(); translationY = -pullPx * 0.6f; alpha = 1f - 0.8f * p; scaleX = 1f - 0.035f * p; scaleY = 1f - 0.035f * p }
+                        .statusBarsPadding().navigationBarsPadding().displayCutoutPadding()
                 ) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        PlayingGlyph(m, vm.playing, motionOn, accent, muted)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (vm.playing) "NOW PLAYING" else "PAUSED", fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold, color = muted)
-                        Spacer(Modifier.weight(1f))
-                        LockTorchButton(accent = accent, white = white, muted = muted)
-                        if (extra.lockBattery) {
-                            Spacer(Modifier.width(10.dp))
-                            LockBattery(muted)
+                    // One layout that fits any phone: sizes scale with the usable height, a small phone drops the clock / lyric line to keep the
+                    // cover big, a tablet or foldable keeps the column at a phone width, and landscape puts the cover beside the controls.
+                    val landscape = maxWidth > maxHeight * 1.1f
+                    val s = if (landscape) (maxHeight / 400.dp).coerceIn(0.72f, 1f) else (maxHeight / 740.dp).coerceIn(0.80f, 1.12f)
+                    val showClock = extra.lockClock && (landscape || maxHeight >= 560.dp)
+                    val showLyrics = extra.lockLyrics && (landscape || maxHeight >= 620.dp)
+                    val favs by vm.favIds.collectAsState()
+
+                    // signature row: the Khaas stickman K and the name (the date takes the name's place when the clock is hidden), battery if asked for
+                    val topRow: @Composable () -> Unit = {
+                        Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LkMark(20.dp, cream, accent)
+                            Spacer(Modifier.width(9.dp))
+                            Text(if (showClock) "KHAAS" else minute.format(shortFmt).uppercase(Locale.getDefault()),
+                                fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold, color = muted, maxLines = 1)
+                            Spacer(Modifier.weight(1f))
+                            LockBattery(muted, accent, extra.lockBattery)   // shows whenever the phone is charging, even if the battery option is off
                         }
                     }
 
-                    if (extra.lockClock) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(minute.format(dateFmt).uppercase(Locale.getDefault()), fontSize = 10.sp, letterSpacing = 2.0.sp,
-                            fontWeight = FontWeight.SemiBold, color = muted, textAlign = TextAlign.Center)
-                        RollingClock(minute.format(clockFmt), white, accent)
-                    } else Spacer(Modifier.height(10.dp))
-
-                    // Large cover is the visual anchor. Existing cover / halo / backdrop preferences still apply.
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
-                        val cs = minOf(maxWidth * 0.84f, maxHeight * 0.88f)
-                        val hidden = extra.lockCover == "HIDDEN"
-                        val square = extra.lockCover == "SQUARE"
-                        Canvas(Modifier.fillMaxSize()) {
-                            m.frame.longValue
-                            val csPx = min(size.width * 0.84f, size.height * 0.88f)
-                            drawHalo(m, csPx, square, extra.lockEq, hidden, accent, extra.lockEqColor, vm.playing)
-                        }
-                        if (!hidden) {
-                            val coverScale by animateFloatAsState(if (vm.playing) 1f else 0.985f, spring(dampingRatio = 0.72f, stiffness = 320f), label = "lockCoverScale")
-                            Box(Modifier.size(cs).graphicsLayer {
-                                m.frame.longValue
-                                val k = coverScale * (1f + 0.020f * m.kick + 0.009f * m.level)
-                                scaleX = k; scaleY = k
-                            }) {
-                                AnimatedContent(
-                                    targetState = now.art to now.mediaId,
-                                    contentKey = { it.second },
-                                    transitionSpec = {
-                                        (scaleIn(tween(420, easing = FastOutSlowInEasing), initialScale = 0.92f) + fadeIn(tween(360))) togetherWith
-                                            (scaleOut(tween(260), targetScale = 1.05f) + fadeOut(tween(220)))
-                                    },
-                                    label = "lockCover"
-                                ) { (art, _) -> CoverFace(art, vinyl, m, accent, white, muted) }
-                                if (vinyl) Canvas(Modifier.fillMaxSize().clip(CircleShape)) {
-                                    drawCircle(Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent, Color.Transparent, Color.White.copy(alpha = 0.08f), Color.Transparent)))
-                                } else Box(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp))
-                                    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.Transparent, Color.Transparent))))
+                    // the big time on the left, the weekday and date on the right behind a thin bar of the song colour
+                    val clockRow: @Composable () -> Unit = {
+                        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                minute.format(clockFmt), maxLines = 1, softWrap = false,
+                                style = TextStyle(
+                                    fontSize = (58f * s).sp, lineHeight = (62f * s).sp, fontWeight = FontWeight.ExtraLight, letterSpacing = (-2).sp,
+                                    brush = Brush.verticalGradient(listOf(cream, lerp(cream, accent, 0.45f)))
+                                )
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Box(Modifier.width(2.dp).height((34f * s).dp).clip(RoundedCornerShape(1.dp)).background(accent.copy(alpha = 0.9f)))
+                            Spacer(Modifier.width(10.dp))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(minute.format(dayFmt).uppercase(Locale.getDefault()), fontSize = (13f * s).sp, letterSpacing = 3.sp,
+                                    fontWeight = FontWeight.Bold, color = cream, maxLines = 1)
+                                Text(minute.format(dateFmt).uppercase(Locale.getDefault()), fontSize = (11f * s).sp, letterSpacing = 2.sp,
+                                    color = muted, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
                             }
                         }
                     }
 
-                    AnimatedContent(
-                        targetState = now.title to now.artist,
-                        modifier = Modifier.fillMaxWidth(),
-                        transitionSpec = {
-                            (slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 4 } + fadeIn(tween(260))) togetherWith
-                                (slideOutVertically(tween(180)) { -it / 4 } + fadeOut(tween(140)))
-                        },
-                        label = "lockTitle"
-                    ) { (title, artist) ->
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(title, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, color = white, textAlign = TextAlign.Center)
-                            Text(artist, fontSize = 14.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 3.dp), textAlign = TextAlign.Center)
+                    // The cover is the hero. With the optional halo / vinyl it steps back a little to leave room for the bars.
+                    val coverBlock: @Composable (Modifier) -> Unit = { mod ->
+                        BoxWithConstraints(mod.fillMaxWidth().padding(vertical = (14f * s).dp), contentAlignment = Alignment.Center) {
+                            val room = if (halo || vinyl) 0.82f else 1f
+                            val cs = minOf(maxWidth, maxHeight) * room
+                            if (halo) {
+                                Canvas(Modifier.fillMaxSize()) {
+                                    m.frame.longValue
+                                    val csPx = min(size.width, size.height) * room
+                                    drawHalo(m, csPx, extra.lockCover == "SQUARE", extra.lockEq, hidden, accent, extra.lockEqColor, vm.playing)
+                                }
+                            } else if (!hidden) {
+                                // a still glow of the song colour behind the cover: drawn once, never redrawn
+                                Canvas(Modifier.fillMaxSize()) {
+                                    val c = Offset(size.width / 2f, size.height / 2f + 10.dp.toPx())
+                                    val r = min(size.width, size.height) * 0.64f
+                                    drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.36f), Color.Transparent), center = c, radius = r), radius = r, center = c)
+                                }
+                            }
+                            if (!hidden) {
+                                val coverScale by animateFloatAsState(if (vm.playing) 1f else 0.95f, spring(dampingRatio = 0.72f, stiffness = 320f), label = "lockCoverScale")
+                                Box(Modifier.size(cs).graphicsLayer {
+                                    m.frame.longValue
+                                    val k = coverScale * (1f + 0.012f * m.kick)
+                                    scaleX = k; scaleY = k
+                                }) {
+                                    AnimatedContent(
+                                        targetState = now.art to now.mediaId,
+                                        contentKey = { it.second },
+                                        transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(220)) },
+                                        label = "lockCover"
+                                    ) { (art, _) -> CoverFace(art, vinyl, m, accent, cream, muted) }
+                                    if (vinyl) Canvas(Modifier.fillMaxSize().clip(CircleShape)) {
+                                        drawCircle(Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent, Color.Transparent, Color.White.copy(alpha = 0.08f), Color.Transparent)))
+                                    } else Box(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp))
+                                        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent, Color.Transparent))))
+                                }
+                            }
                         }
                     }
 
-                    if (extra.lockSeek) {
+                    // title + artist + heart, seek line, lyric line, previous / play / next, and the bottom row
+                    val infoBlock: @Composable ColumnScope.() -> Unit = {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            AnimatedContent(
+                                targetState = now.title to now.artist,
+                                modifier = Modifier.weight(1f),
+                                transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(140)) },
+                                label = "lockTitle"
+                            ) { (title, artist) ->
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(title, fontSize = (26f * s).sp, lineHeight = (30f * s).sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, color = cream)
+                                    Text(artist, fontSize = (15f * s).sp, color = lerp(cream, accent, 0.35f).copy(alpha = 0.88f), maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                                }
+                            }
+                            LkHeart(now.mediaId in favs, muted, (46f * s).dp) { vm.toggleFavNow() }
+                        }
+
+                        if (extra.lockSeek) {
+                            Spacer(Modifier.height(8.dp))
+                            MinimalSeek(vm)
+                        } else Spacer(Modifier.height(12.dp))
+                        if (showLyrics) LockLyrics(vm, now, accent, cream, muted)
+                        Spacer(Modifier.height(6.dp))
+
+                        // previous / play / next: nothing else competes with them
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size((56f * s).dp).bounceClick { vm.prev() }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.SkipPrevious, "Previous", Modifier.size((38f * s).dp), tint = cream)
+                            }
+                            Spacer(Modifier.width((26f * s).dp))
+                            Box(
+                                Modifier.size((76f * s).dp).clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(lerp(accent, Color.White, 0.30f), accent)))
+                                    .bounceClick { vm.toggle() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AnimatedContent(vm.playing, transitionSpec = { (scaleIn(tween(200)) + fadeIn(tween(160))) togetherWith (scaleOut(tween(140)) + fadeOut(tween(120))) }, label = "lockPlay") { p ->
+                                    Icon(if (p) Icons.Default.Pause else Icons.Default.PlayArrow, if (p) "Pause" else "Play", Modifier.size((40f * s).dp), tint = ink)
+                                }
+                            }
+                            Spacer(Modifier.width((26f * s).dp))
+                            Box(Modifier.size((56f * s).dp).bounceClick { vm.next() }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.SkipNext, "Next", Modifier.size((38f * s).dp), tint = cream)
+                            }
+                        }
                         Spacer(Modifier.height(8.dp))
-                        MinimalSeek(vm)
-                    }
-                    if (extra.lockLyrics) LockLyrics(vm, now, accent, white, muted)
-                    Spacer(Modifier.height(10.dp))
 
-                    LockTransport(vm, now, accent, white, muted)
-                    Spacer(Modifier.height(10.dp))
-
-                    // A single, purposeful action replaces the old shuffle / repeat / favourite control strip.
-                    Row(
-                        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(18.dp))
-                            .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.28f), white.copy(alpha = 0.08f), accent.copy(alpha = 0.16f))))
-                            .border(1.dp, white.copy(alpha = 0.13f), RoundedCornerShape(18.dp))
-                            .clickable { queueOpen = true }.padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.QueueMusic, null, Modifier.size(21.dp), tint = white)
-                        Spacer(Modifier.width(11.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("UP NEXT", fontSize = 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold, color = white)
-                            Text(if (vm.upNext.isEmpty()) "No more songs in the queue" else "${vm.upNext.size} ${if (vm.upNext.size == 1) "song" else "songs"} in queue",
-                                fontSize = 11.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // bottom row: queue on the left, a still unlock hint in the middle, torch on the right
+                        val round = (46f * s).dp
+                        Row(Modifier.fillMaxWidth().height((56f * s).dp).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LkRound(Icons.Default.QueueMusic, "Up next", cream, cream.copy(alpha = 0.10f), cream.copy(alpha = 0.14f), round) { queueOpen = true }
+                            Column(Modifier.weight(1f).graphicsLayer { alpha = 1f - progress() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(cream.copy(alpha = 0.40f)))
+                                Spacer(Modifier.height(6.dp))
+                                Text("Swipe up to unlock", fontSize = 10.sp, letterSpacing = 0.6.sp, color = cream.copy(alpha = 0.40f), maxLines = 1)
+                            }
+                            LockTorchButton(accent = accent, cream = cream, size = round)
                         }
-                        Icon(Icons.Default.ChevronRight, null, Modifier.size(22.dp), tint = muted)
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Column(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp).graphicsLayer { alpha = 1f - progress() },
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.KeyboardArrowUp, null, Modifier.size(21.dp).graphicsLayer { translationY = -5f * density * bob.value }, tint = white.copy(alpha = 0.48f))
-                        Text("Swipe up to unlock", fontSize = 10.sp, letterSpacing = 0.5.sp, color = white.copy(alpha = 0.40f))
+
+                    if (landscape) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 6.dp)) {
+                            coverBlock(Modifier.weight(1f).fillMaxHeight())
+                            Spacer(Modifier.width(24.dp))
+                            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                                topRow()
+                                if (showClock) clockRow()
+                                Spacer(Modifier.weight(1f))
+                                infoBlock()
+                            }
+                        }
+                    } else {
+                        Column(Modifier.widthIn(max = 480.dp).fillMaxHeight().align(Alignment.TopCenter).padding(horizontal = 22.dp)) {
+                            Spacer(Modifier.height(8.dp))
+                            topRow()
+                            if (showClock) clockRow()
+                            coverBlock(Modifier.weight(1f))
+                            infoBlock()
+                        }
                     }
                 }
 
@@ -292,7 +367,40 @@ import kotlin.math.sin
     }
 }
 
-@Composable private fun LockTorchButton(accent: Color, white: Color, muted: Color) {
+/** The Khaas stickman K (same shape as branding/khaas-mark.svg): the stick figure's head takes the song colour. */
+@Composable private fun LkMark(size: Dp, ink: Color, head: Color) {
+    Canvas(Modifier.size(size)) {
+        val k = this.size.minDimension / 108f
+        val body = Path().apply {
+            moveTo(34f * k, 34f * k); lineTo(34f * k, 83f * k)
+            moveTo(34f * k, 57f * k); lineTo(79f * k, 29f * k)
+            moveTo(34f * k, 57f * k); lineTo(79f * k, 86f * k)
+        }
+        drawPath(body, ink, style = Stroke(width = 8f * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(head, radius = 8f * k, center = Offset(34f * k, 23f * k))
+    }
+}
+
+/** The favourite heart: fills pink with a little pop. */
+@Composable private fun LkHeart(fav: Boolean, muted: Color, size: Dp, onClick: () -> Unit) {
+    val pink = Color(0xFFFF4FB8)
+    val s by animateFloatAsState(if (fav) 1.12f else 1f, spring(dampingRatio = 0.35f, stiffness = 500f), label = "lockHeart")
+    Box(Modifier.size(size).bounceClick(onClick), contentAlignment = Alignment.Center) {
+        Icon(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+            if (fav) "Remove from favourites" else "Add to favourites",
+            Modifier.size(size * 0.58f).graphicsLayer { scaleX = s; scaleY = s }, tint = if (fav) pink else muted)
+    }
+}
+
+/** A round 46 dp icon button with a faint fill and rim. */
+@Composable private fun LkRound(icon: ImageVector, description: String, tint: Color, fill: Color, rim: Color, size: Dp, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size).clip(CircleShape).background(fill).border(1.dp, rim, CircleShape).bounceClick(onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, description, Modifier.size(size * 0.46f), tint = tint) }
+}
+
+@Composable private fun LockTorchButton(accent: Color, cream: Color, size: Dp) {
     val ctx = LocalContext.current
     val cameraManager = remember(ctx) { ctx.getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager }
     fun findFlashCamera(): String? = runCatching {
@@ -320,11 +428,11 @@ import kotlin.math.sin
         runCatching { cameraManager.registerTorchCallback(callback, android.os.Handler(android.os.Looper.getMainLooper())) }
         onDispose { runCatching { cameraManager.unregisterTorchCallback(callback) } }
     }
-    val shape = RoundedCornerShape(50)
-    Row(
-        Modifier.clip(shape).background(if (torchOn) accent.copy(alpha = 0.24f) else white.copy(alpha = 0.08f))
-            .border(1.dp, if (torchOn) accent.copy(alpha = 0.55f) else white.copy(alpha = 0.12f), shape)
-            .clickable {
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(if (torchOn) accent.copy(alpha = 0.30f) else cream.copy(alpha = 0.10f))
+            .border(1.dp, if (torchOn) accent.copy(alpha = 0.60f) else cream.copy(alpha = 0.14f), CircleShape)
+            .bounceClick {
                 if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     permissionRequest.launch(android.Manifest.permission.CAMERA)
                 } else if (cameraId == null) {
@@ -337,12 +445,11 @@ import kotlin.math.sin
                     runCatching { cameraManager.setTorchMode(cameraId!!, !torchOn); torchOn = !torchOn }
                         .onFailure { android.widget.Toast.makeText(ctx, "Couldn't toggle the flashlight", android.widget.Toast.LENGTH_SHORT).show() }
                 }
-            }.padding(horizontal = 11.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
+            },
+        contentAlignment = Alignment.Center
     ) {
-        Icon(if (torchOn) Icons.Default.FlashOn else Icons.Default.FlashOff, null, Modifier.size(16.dp), tint = if (torchOn) accent else white)
-        Spacer(Modifier.width(6.dp))
-        Text(if (torchOn) "TORCH ON" else "TORCH", fontSize = 9.sp, letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold, color = if (torchOn) white else muted)
+        Icon(if (torchOn) Icons.Default.FlashOn else Icons.Default.FlashOff, if (torchOn) "Torch off" else "Torch on",
+            Modifier.size(size * 0.46f), tint = if (torchOn) accent else cream)
     }
 }
 
@@ -350,13 +457,13 @@ import kotlin.math.sin
 @Composable private fun LockUpNextSheet(vm: PlayerVM, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF11131A),
-        contentColor = Color(0xFFF5F6FA),
+        containerColor = LkSheet,
+        contentColor = LkCream,
         scrimColor = Color.Black.copy(alpha = 0.58f),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.35f)) }
+        dragHandle = { BottomSheetDefaults.DragHandle(color = LkCream.copy(alpha = 0.35f)) }
     ) {
         Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(horizontal = 18.dp)) {
-            Text("UP NEXT", fontSize = 11.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.62f))
+            Text("UP NEXT", fontSize = 11.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold, color = LkCream.copy(alpha = 0.62f))
             Spacer(Modifier.height(10.dp))
             LazyColumn(contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item {
@@ -367,7 +474,7 @@ import kotlin.math.sin
                     LockQueueRow("${item.index + 1}", item.title, item.artist, active = false) { vm.playQueueIndex(item.index); onDismiss() }
                 }
                 if (vm.upNext.isEmpty()) item {
-                    Text("Nothing else is queued.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(vertical = 18.dp))
+                    Text("Nothing else is queued.", fontSize = 13.sp, color = LkCream.copy(alpha = 0.55f), modifier = Modifier.padding(vertical = 18.dp))
                 }
             }
         }
@@ -377,21 +484,21 @@ import kotlin.math.sin
 @Composable private fun LockQueueRow(label: String, title: String, artist: String, active: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-            .background(if (active) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.035f))
+            .background(if (active) LkCream.copy(alpha = 0.10f) else LkCream.copy(alpha = 0.035f))
             .clickable(enabled = !active, onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, fontSize = 9.sp, letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold,
-            color = if (active) Color(0xFFB8C5FF) else Color.White.copy(alpha = 0.43f), modifier = Modifier.width(78.dp))
+            color = if (active) Color(0xFFFFD9A0) else LkCream.copy(alpha = 0.43f), modifier = Modifier.width(78.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(artist, fontSize = 11.sp, color = Color.White.copy(alpha = 0.56f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LkCream, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(artist, fontSize = 11.sp, color = LkCream.copy(alpha = 0.56f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (active) Icon(Icons.Default.Equalizer, null, Modifier.size(17.dp), tint = Color(0xFFB8C5FF))
+        if (active) Icon(Icons.Default.Equalizer, null, Modifier.size(17.dp), tint = Color(0xFFFFD9A0))
     }
 }
 
-/** Everything that moves on the lock screen is stepped here, once per frame, in one place. */
+/** Everything that moves on the lock screen (only when a motion option is on) is stepped here, in one place. */
 private const val BANDS = 30
 
 @Stable private class LockMotion {
@@ -422,6 +529,10 @@ private const val BANDS = 30
     fun settled(): Boolean = kick < 0.01f && level < 0.01f && bands.all { it < 0.01f }
 }
 
+/**
+ * The motion loop. It runs only while a motion option is on and Khaas is in front, ticks about 30 times a second
+ * (one frame, then a short sleep) instead of on every screen refresh, and ends by itself once the music is paused and all has settled.
+ */
 @Composable private fun rememberLockMotion(enabled: Boolean, vm: PlayerVM, spinSpeed: () -> Float): LockMotion {
     val m = remember { LockMotion() }
     val fg = AppState.foreground
@@ -433,7 +544,7 @@ private const val BANDS = 30
         while (true) {
             var done = false
             withFrameNanos { ns ->
-                val dt = if (last == 0L) 0.016f else ((ns - last) / 1e9f).coerceIn(0.001f, 0.05f)
+                val dt = if (last == 0L) 0.033f else ((ns - last) / 1e9f).coerceIn(0.001f, 0.08f)
                 last = ns
                 val sp = speed()
                 m.step(dt, playing, sp)
@@ -441,6 +552,7 @@ private const val BANDS = 30
                 done = !playing && sp < 0.4f && m.settled()
             }
             if (done) break
+            delay(24L)
         }
     }
     return m
@@ -454,7 +566,7 @@ private fun hueShift(c: Color, deg: Float): Color {
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
-/** Three drifting pools of the song's colour (and two hue-shifted cousins). They swell with the bass. BLACK shows nothing. */
+/** The screen behind everything: the blurred cover (already prepared by the app: no live blur), or three pools of the song's colour. BLACK shows nothing. */
 @Composable private fun LockBackdrop(mode: String, flow: Boolean, now: Now, accent: Color, ink: Color, m: LockMotion) {
     if (mode == "BLACK") return
     if (mode == "ART") {
@@ -491,7 +603,7 @@ private fun hueShift(c: Color, deg: Float): Color {
     }
 }
 
-/** Glow under the cover, plus (when enabled) the ring of bars around it. Drawn relative to the cover size [cs]. */
+/** Glow under the cover, plus (when enabled) the ring of bars around it. Drawn relative to the cover size [cs]. Only used when Beat halo / Glow orb is on. */
 private fun DrawScope.drawHalo(m: LockMotion, cs: Float, square: Boolean, bars: Boolean, orb: Boolean, accent: Color, mode: String, playing: Boolean) {
     val c = Offset(size.width / 2f, size.height / 2f)
     val glowR = cs * 0.95f
@@ -525,12 +637,12 @@ private fun DrawScope.drawHalo(m: LockMotion, cs: Float, square: Boolean, bars: 
 }
 
 /** The cover itself. For the vinyl it turns with the shared spin angle and gets grooves, a rim and a centre label. */
-@Composable private fun CoverFace(art: Bitmap?, vinyl: Boolean, m: LockMotion, accent: Color, white: Color, muted: Color) {
-    val shape = if (vinyl) CircleShape else RoundedCornerShape(30.dp)
+@Composable private fun CoverFace(art: Bitmap?, vinyl: Boolean, m: LockMotion, accent: Color, cream: Color, muted: Color) {
+    val shape = if (vinyl) CircleShape else RoundedCornerShape(28.dp)
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer { if (vinyl) { m.frame.longValue; rotationZ = m.spin } }
-            .clip(shape).border(1.dp, white.copy(alpha = 0.16f), shape)
+            .clip(shape).border(1.dp, cream.copy(alpha = 0.14f), shape)
             .then(if (!vinyl) Modifier else Modifier.drawWithContent {
                 drawContent()
                 val r = size.minDimension / 2f
@@ -554,171 +666,92 @@ private fun DrawScope.drawHalo(m: LockMotion, cs: Float, square: Boolean, bars: 
     }
 }
 
-/** The time. Each digit rolls up like an odometer when it changes. The colon stays calm. */
-@Composable private fun RollingClock(text: String, white: Color, accent: Color) {
-    val style = TextStyle(
-        fontSize = 62.sp, lineHeight = 66.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = (-3).sp,
-        brush = Brush.verticalGradient(listOf(white, lerp(white, accent, 0.55f)))
-    )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        text.forEachIndexed { i, ch ->
-            key(i) {
-                if (ch == ':') Text(":", style = style, modifier = Modifier.graphicsLayer { alpha = 0.55f })
-                else AnimatedContent(
-                    targetState = ch,
-                    transitionSpec = {
-                        (slideInVertically(tween(480, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(320))) togetherWith
-                            (slideOutVertically(tween(480, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(220)))
-                    },
-                    label = "digit$i"
-                ) { c -> Text(c.toString(), style = style) }
-            }
-        }
-    }
-}
-
-/** Three tiny equalizer bars next to NOW PLAYING; they dance with the music, or sit still when motion is off or paused. */
-@Composable private fun PlayingGlyph(m: LockMotion, playing: Boolean, motionOn: Boolean, accent: Color, muted: Color) {
-    Canvas(Modifier.size(width = 14.dp, height = 12.dp)) {
-        if (motionOn) m.frame.longValue
-        val bw = 3f * density; val gap = (size.width - bw * 3f) / 2f
-        val idx = intArrayOf(1, 8, 17)
-        for (j in 0 until 3) {
-            val hh = if (playing && motionOn) (0.25f + 0.75f * m.bands[idx[j]]) else if (playing) 0.7f else 0.28f
-            val bh = size.height * hh
-            drawRoundRect(if (playing) accent else muted, Offset(j * (bw + gap), size.height - bh), androidx.compose.ui.geometry.Size(bw, bh),
-                androidx.compose.ui.geometry.CornerRadius(bw / 2f))
-        }
-    }
-}
-
 /** A press shrinks the button a little and springs it back. */
 @Composable private fun Modifier.bounceClick(onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 0.84f else 1f, spring(dampingRatio = 0.5f, stiffness = 650f), label = "press")
+    val s by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.5f, stiffness = 650f), label = "press")
     return this.graphicsLayer { scaleX = s; scaleY = s }.clickable(interactionSource = src, indication = null, onClick = onClick)
 }
 
-@Composable private fun FavHeart(isFav: Boolean, accent: Color, muted: Color, onClick: () -> Unit) {
-    val pop = remember { Animatable(1f) }
-    LaunchedEffect(isFav) { if (isFav) { pop.snapTo(0.55f); pop.animateTo(1f, spring(dampingRatio = 0.3f, stiffness = 380f)) } }
-    Box(Modifier.size(46.dp).bounceClick(onClick), contentAlignment = Alignment.Center) {
-        Icon(if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-            if (isFav) "Remove from favourites" else "Add to favourites",
-            Modifier.size(25.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }, tint = if (isFav) accent else muted)
-    }
-}
-
-/** Shuffle, previous, play, next, repeat. The play button is a circle when paused and relaxes into a squircle while playing. */
-@Composable private fun LockControls(vm: PlayerVM, accent: Color, ink: Color, white: Color) {
-    val pill = RoundedCornerShape(50)
-    val off = white.copy(alpha = 0.5f)
-    val shuf by animateColorAsState(if (vm.shuffle) accent else off, tween(220), label = "shuf")
-    val rep by animateColorAsState(if (vm.repeat == androidx.media3.common.Player.REPEAT_MODE_OFF) off else accent, tween(220), label = "rep")
-    val corner by animateFloatAsState(if (vm.playing) 32f else 50f, spring(dampingRatio = 0.62f, stiffness = 260f), label = "playCorner")
-    val glow by animateFloatAsState(if (vm.playing) 0.55f else 0.18f, tween(500), label = "playGlow")
-    Row(
-        Modifier.fillMaxWidth().clip(pill).background(white.copy(alpha = 0.08f)).border(0.8.dp, white.copy(alpha = 0.13f), pill)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Box(Modifier.size(40.dp).bounceClick { vm.toggleShuffle() }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Shuffle, "Shuffle", Modifier.size(19.dp), tint = shuf)
-        }
-        Box(Modifier.size(50.dp).bounceClick { vm.prev() }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.SkipPrevious, "Previous", Modifier.size(32.dp), tint = white)
-        }
-        Box(
-            Modifier.size(68.dp)
-                .drawBehind { drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = glow), Color.Transparent), radius = size.minDimension * 0.9f), radius = size.minDimension * 0.9f) }
-                .bounceClick { vm.toggle() }
-                .clip(RoundedCornerShape(percent = corner.toInt().coerceIn(0, 50))).background(accent),
-            contentAlignment = Alignment.Center
-        ) {
-            AnimatedContent(vm.playing, transitionSpec = { (scaleIn(tween(220), 0.5f) + fadeIn(tween(200))) togetherWith (scaleOut(tween(160), 0.5f) + fadeOut(tween(120))) }, label = "playIcon") { p ->
-                Icon(if (p) Icons.Default.Pause else Icons.Default.PlayArrow, if (p) "Pause" else "Play", Modifier.size(34.dp),
-                    tint = if (accent.luminance() > 0.55f) ink else Color.White)
-            }
-        }
-        Box(Modifier.size(50.dp).bounceClick { vm.next() }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.SkipNext, "Next", Modifier.size(32.dp), tint = white)
-        }
-        Box(Modifier.size(40.dp).bounceClick { vm.cycleRepeat() }, contentAlignment = Alignment.Center) {
-            Icon(if (vm.repeat == androidx.media3.common.Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, "Repeat", Modifier.size(19.dp), tint = rep)
-        }
-    }
-}
-
-/** The line being sung (synced lyrics only), sliding up into place, with the next line faintly below it. Only this reads the position. */
-@Composable private fun LockLyrics(vm: PlayerVM, now: Now, accent: Color, white: Color, muted: Color) {
+/** The line being sung (synced lyrics only), fading into place, with the next line faintly below it. Only this reads the position. */
+@Composable private fun LockLyrics(vm: PlayerVM, now: Now, accent: Color, cream: Color, muted: Color) {
     val ready = now.lyrics as? LyricsUi.Ready ?: return
     val ly = ready.lyrics
     val idx by remember(ly, ly.synced) { derivedStateOf { if (ly.synced) currentIndex(ly.lines, vm.posMs) else 0 } }
     AnimatedContent(
         targetState = idx,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         transitionSpec = {
-            (slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(300))) togetherWith
-                (slideOutVertically(tween(220)) { -it / 2 } + fadeOut(tween(160)))
+            (slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(280))) togetherWith
+                (slideOutVertically(tween(200)) { -it / 3 } + fadeOut(tween(150)))
         },
         label = "lockLyric"
     ) { i ->
         val cur = ly.lines.getOrNull(i)?.text?.trim().orEmpty()
         val next = ly.lines.getOrNull(i + 1)?.text?.trim().orEmpty()
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(cur.ifBlank { "♪" }, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = lerp(accent, white, 0.25f), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+            Text(cur.ifBlank { "♪" }, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = lerp(accent, cream, 0.35f), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start)
             Text(next.ifBlank { " " }, fontSize = 12.sp, color = muted.copy(alpha = 0.55f), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
 
-/** Battery level as a tiny text, updated by the sticky battery broadcast. */
-@Composable private fun LockBattery(color: Color) {
+/**
+ * A small battery glyph with the level as a number. While the phone is charging it is ALWAYS shown (even when the battery option is off),
+ * in the song colour, with a lightning bolt inside and the word CHARGING. The animation is a one-off of under a second when the lock screen
+ * appears or the charger is plugged in: the fill sweeps up to the current level and the bolt pops in. After that it is perfectly still
+ * (an endless pulse would keep the screen redrawing).
+ */
+@Composable private fun LockBattery(color: Color, accent: Color, showAlways: Boolean) {
     val ctx = LocalContext.current
     var pct by remember { mutableIntStateOf(-1) }
+    var charging by remember { mutableStateOf(false) }
     DisposableEffect(ctx) {
         val rx = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 val l = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); val sc = i.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
                 if (l >= 0 && sc > 0) pct = l * 100 / sc
+                val st = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                charging = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
             }
         }
         val sticky = ctx.registerReceiver(rx, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         if (sticky != null) rx.onReceive(ctx, sticky)
         onDispose { runCatching { ctx.unregisterReceiver(rx) } }
     }
-    if (pct >= 0) Text("$pct%", fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold, color = color)
-}
-
-/** Lock-screen transport: shuffle, previous, a big play / pause, next and a favourite heart that fills pink. */
-@Composable private fun LockTransport(vm: PlayerVM, now: Now, accent: Color, white: Color, muted: Color) {
-    val favs by vm.favIds.collectAsState()
-    val fav = now.mediaId in favs
-    val pink = Color(0xFFFF4FB8)
-    val heart by animateFloatAsState(if (fav) 1.12f else 1f, spring(dampingRatio = 0.35f, stiffness = 500f), label = "lockHeart")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).bounceClick { vm.toggleFavNow() }, contentAlignment = Alignment.Center) {
-            Icon(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favourite",
-                Modifier.size(26.dp).graphicsLayer { scaleX = heart; scaleY = heart }, tint = if (fav) pink else muted)
-        }
-        Box(Modifier.size(52.dp).bounceClick { vm.prev() }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.SkipPrevious, "Previous", Modifier.size(36.dp), tint = white)
-        }
-        Box(Modifier.size(72.dp).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(lerp(accent, Color.White, 0.35f), accent)))
-            .bounceClick { vm.toggle() }, contentAlignment = Alignment.Center) {
-            AnimatedContent(vm.playing, transitionSpec = { (scaleIn(tween(200)) + fadeIn(tween(160))) togetherWith (scaleOut(tween(140)) + fadeOut(tween(120))) }, label = "lockPlay") { p ->
-                Icon(if (p) Icons.Default.Pause else Icons.Default.PlayArrow, if (p) "Pause" else "Play", Modifier.size(40.dp), tint = Color(0xFF080A10))
+    val sweep = remember { Animatable(1f) }
+    LaunchedEffect(charging) {
+        if (charging) { sweep.snapTo(0f); sweep.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) } else sweep.snapTo(1f)
+    }
+    val bolt by animateFloatAsState(if (charging) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 380f), label = "boltPop")
+    if (pct < 0 || !(showAlways || charging)) return
+    val low = pct <= 15 && !charging
+    val tint = if (charging) accent else if (low) Color(0xFFFF6B5E) else color
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(width = 24.dp, height = 12.dp)) {
+            val stroke = 1.4f * density
+            val bodyW = size.width - 3f * density
+            val r = 3f * density
+            drawRoundRect(tint.copy(alpha = 0.85f), size = Size(bodyW, size.height), cornerRadius = CornerRadius(r), style = Stroke(stroke))
+            drawRoundRect(tint.copy(alpha = 0.85f), topLeft = Offset(bodyW + 1f * density, size.height * 0.3f),
+                size = Size(1.6f * density, size.height * 0.4f), cornerRadius = CornerRadius(1f * density))
+            val pad = stroke + 1f * density
+            val fillW = ((bodyW - 2f * pad) * (pct / 100f).coerceIn(0f, 1f) * sweep.value).coerceAtLeast(0f)
+            drawRoundRect(tint, topLeft = Offset(pad, pad), size = Size(fillW, size.height - 2f * pad), cornerRadius = CornerRadius(r * 0.5f))
+            if (bolt > 0.01f) {
+                val cx = bodyW / 2f; val cy = size.height / 2f; val k = bolt * size.height / 12f
+                val path = Path().apply {
+                    moveTo(cx + 1.2f * k, cy - 5f * k); lineTo(cx - 2.6f * k, cy + 0.6f * k); lineTo(cx - 0.2f * k, cy + 0.6f * k)
+                    lineTo(cx - 1.2f * k, cy + 5f * k); lineTo(cx + 2.6f * k, cy - 0.6f * k); lineTo(cx + 0.2f * k, cy - 0.6f * k); close()
+                }
+                drawPath(path, if (pct >= 55) LkInk else LkCream)         // dark on a full bar, light on an emptier one
             }
         }
-        Box(Modifier.size(52.dp).bounceClick { vm.next() }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.SkipNext, "Next", Modifier.size(36.dp), tint = white)
-        }
-        Box(Modifier.size(44.dp).bounceClick { vm.toggleShuffle() }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Shuffle, "Shuffle", Modifier.size(22.dp), tint = muted)
-        }
+        Spacer(Modifier.width(5.dp))
+        Text("$pct%", fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
+        if (charging) Text("  CHARGING", fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold, color = tint.copy(alpha = 0.85f), maxLines = 1)
     }
 }

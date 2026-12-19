@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the cover slot shows before the first song: the Khaas navy with the stickman K. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="315" android:startColor="#FF1B2030" android:endColor="#FF0B0D14" />
+        </shape>
+    </item>
+    <item
+        android:drawable="@drawable/ic_khaas_mark"
+        android:gravity="center"
+        android:width="56dp"
+        android:height="56dp" />
+</layer-list>

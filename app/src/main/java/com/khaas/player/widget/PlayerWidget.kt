@@ -40,7 +40,7 @@ class PlayerWidget : AppWidgetProvider() {
             rv.setTextViewText(R.id.w_title, state.title)
             rv.setTextViewText(R.id.w_artist, state.artist)
             WidgetHub.backdrop(ctx, rv, state, 300, 150)
-            WidgetHub.art(ctx, rv, cover, state.accent, 78)
+            WidgetHub.art(ctx, rv, cover, state.accent, 200, radiusFrac = 0f)      // edge-to-edge cover, clipped by the widget's own corners
             WidgetHub.play(ctx, rv, state, 44)
             WidgetHub.nav(ctx, rv)
             WidgetHub.progress(ctx, rv, state)

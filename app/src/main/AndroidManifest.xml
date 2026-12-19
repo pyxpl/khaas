@@ -43,6 +43,10 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/player_widget_info"/>
         </receiver>
+        <receiver android:name=".widget.PosterWidget" android:exported="true" android:label="Khaas · Poster">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_poster_info"/>
+        </receiver>
         <receiver android:name=".widget.QuickControlsWidget" android:exported="true" android:label="Khaas · Quick controls">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quickcontrols_info"/>

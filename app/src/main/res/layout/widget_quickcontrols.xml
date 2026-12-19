@@ -46,7 +46,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Khaas"
-                android:textColor="#FFFFFFFF"
+                android:textColor="#FFFFF4DF"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:maxLines="1"
@@ -56,7 +56,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Tap to open"
-                android:textColor="#BFFFFFFF"
+                android:textColor="#B8FFF4DF"
                 android:textSize="11sp"
                 android:maxLines="1"
                 android:ellipsize="end" />
@@ -103,6 +103,6 @@
         android:max="1000"
         android:progress="0"
         android:progressTint="#FFFF4FB8"
-        android:progressBackgroundTint="#33FFFFFF"
+        android:progressBackgroundTint="#44FFF4DF"
         android:indeterminate="false" />
 </FrameLayout>

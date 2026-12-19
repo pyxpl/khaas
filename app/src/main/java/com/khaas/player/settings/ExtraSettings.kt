@@ -73,14 +73,14 @@ data class ExtraPrefs(
     val lockOverApp: Boolean = true,          // show the lock screen player when the screen wakes while music plays, even if Khaas is in the background
     val lockReturn: Boolean = true,           // after unlocking from such a lock screen, go back to the app that was open before
     val lockClock: Boolean = true,            // clock + date
-    val lockEq: Boolean = true,               // beat halo: a ring of bars around the cover
+    val lockEq: Boolean = false,              // beat halo: a ring of bars around the cover (off by default: a still lock screen uses far less battery)
     val lockEqColor: String = "ACCENT",       // ACCENT | PRISM (colours roll around the ring) | WHITE | LED
     val lockLyrics: Boolean = true,           // the current lyric line (when the song has synced lyrics)
     val lockSeek: Boolean = true,             // progress bar
     val lockBattery: Boolean = false,         // battery level in the top corner
     val lockCover: String = "SQUARE",         // SQUARE (soft square) | ROUND (vinyl: spins up and winds down) | HIDDEN (pulsing orb)
     val lockBg: String = "ART",               // AURA (accent glow) | ART (blurred cover) | BLACK
-    val lockFlow: Boolean = true,             // slow moving, beat-reactive colour behind everything (off = still, saves a little battery)
+    val lockFlow: Boolean = false,            // slow moving, beat-reactive colour behind everything (off by default = still, saves battery)
     /** Read-only mirror of the Battery power saver switch (stored by [com.khaas.player.settings.SettingsStore]); never written from here. */
     val powerSaver: Boolean = false,
 ) {
