@@ -71,6 +71,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -136,7 +138,10 @@ private val LkSheet = Color(0xFF11151F)
 
     val vinyl = extra.lockCover == "ROUND"
     val hidden = extra.lockCover == "HIDDEN"
-    val halo = extra.lockEq || hidden
+    val wide = extra.lockCover == "WIDE"                       // full-width cover that runs up behind the clock (portrait only)
+    val halo = (extra.lockEq && !wide) || hidden
+    var infoTopPx by remember { mutableIntStateOf(0) }         // where the title block starts: the wide cover ends just there
+    val barTop = with(LocalDensity.current) { maxOf(WindowInsets.statusBars.getTop(this), WindowInsets.displayCutout.getTop(this)) }
     val spinSpeed by animateFloatAsState(if (vm.playing && vinyl) 36f else 0f, tween(1700, easing = FastOutSlowInEasing), label = "vinylSpeed")
     val motionOn = extra.lockEq || extra.lockFlow || vinyl
     val m = rememberLockMotion(motionOn, vm) { spinSpeed }
@@ -188,6 +193,14 @@ private val LkSheet = Color(0xFF11151F)
                 Box(Modifier.fillMaxSize().graphicsLayer { val p = progress(); scaleX = 1f + 0.04f * p; scaleY = 1f + 0.04f * p }) {
                     LockBackdrop(extra.lockBg, extra.lockFlow, now, accent, ink, m)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent, ink.copy(alpha = 0.62f)))))
+                }
+                BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { val p = progress(); translationY = -pullPx * 0.6f; alpha = 1f - 0.8f * p }) {
+                    if (wide && maxWidth <= maxHeight * 1.1f) {
+                        val coverW = minOf(maxWidth, 560.dp)
+                        val want = with(LocalDensity.current) { (infoTopPx + barTop + 24.dp.toPx()).toDp() }
+                        val coverH = (if (infoTopPx > 0) want else maxHeight * 0.55f).coerceIn(180.dp, minOf(maxHeight * 0.75f, coverW * 1.5f))
+                        LkWideCover(now, accent, ink, cream, Modifier.width(coverW).height(coverH).align(Alignment.TopCenter))
+                    }
                 }
                 BoxWithConstraints(
                     Modifier.fillMaxSize()
@@ -245,7 +258,7 @@ private val LkSheet = Color(0xFF11151F)
                                 Canvas(Modifier.fillMaxSize()) {
                                     m.frame.longValue
                                     val csPx = min(size.width, size.height) * room
-                                    drawHalo(m, csPx, extra.lockCover == "SQUARE", extra.lockEq, hidden, accent, extra.lockEqColor, vm.playing)
+                                    drawHalo(m, csPx, extra.lockCover == "SQUARE" || wide, extra.lockEq, hidden, accent, extra.lockEqColor, vm.playing)
                                 }
                             } else if (!hidden) {
                                 // a still glow of the song colour behind the cover: drawn once, never redrawn
@@ -262,12 +275,12 @@ private val LkSheet = Color(0xFF11151F)
                                     val k = coverScale * (1f + 0.012f * m.kick)
                                     scaleX = k; scaleY = k
                                 }) {
+                                    // keyed by the song only; the picture is read live, so it shows the moment it finishes loading
                                     AnimatedContent(
-                                        targetState = now.art to now.mediaId,
-                                        contentKey = { it.second },
+                                        targetState = now.mediaId,
                                         transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(220)) },
                                         label = "lockCover"
-                                    ) { (art, _) -> CoverFace(art, vinyl, m, accent, cream, muted) }
+                                    ) { _ -> CoverFace(now.art, vinyl, m, accent, cream, muted) }
                                     if (vinyl) Canvas(Modifier.fillMaxSize().clip(CircleShape)) {
                                         drawCircle(Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent, Color.Transparent, Color.White.copy(alpha = 0.08f), Color.Transparent)))
                                     } else Box(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp))
@@ -306,22 +319,23 @@ private val LkSheet = Color(0xFF11151F)
                         // previous / play / next: nothing else competes with them
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size((56f * s).dp).bounceClick { vm.prev() }, contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.SkipPrevious, "Previous", Modifier.size((38f * s).dp), tint = cream)
+                                LkSkip(false, (34f * s).dp, cream)
                             }
                             Spacer(Modifier.width((26f * s).dp))
+                            val playCorner by animateFloatAsState(if (vm.playing) 30f else 50f, spring(dampingRatio = 0.7f, stiffness = 380f), label = "lockPlayShape")
                             Box(
-                                Modifier.size((76f * s).dp).clip(CircleShape)
+                                Modifier.size((76f * s).dp).clip(RoundedCornerShape(playCorner.toInt().coerceIn(0, 50)))
                                     .background(Brush.linearGradient(listOf(lerp(accent, Color.White, 0.30f), accent)))
                                     .bounceClick { vm.toggle() },
                                 contentAlignment = Alignment.Center
                             ) {
                                 AnimatedContent(vm.playing, transitionSpec = { (scaleIn(tween(200)) + fadeIn(tween(160))) togetherWith (scaleOut(tween(140)) + fadeOut(tween(120))) }, label = "lockPlay") { p ->
-                                    Icon(if (p) Icons.Default.Pause else Icons.Default.PlayArrow, if (p) "Pause" else "Play", Modifier.size((40f * s).dp), tint = ink)
+                                    LkPlayGlyph(p, (40f * s).dp, ink)
                                 }
                             }
                             Spacer(Modifier.width((26f * s).dp))
                             Box(Modifier.size((56f * s).dp).bounceClick { vm.next() }, contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.SkipNext, "Next", Modifier.size((38f * s).dp), tint = cream)
+                                LkSkip(true, (34f * s).dp, cream)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -355,8 +369,8 @@ private val LkSheet = Color(0xFF11151F)
                             Spacer(Modifier.height(8.dp))
                             topRow()
                             if (showClock) clockRow()
-                            coverBlock(Modifier.weight(1f))
-                            infoBlock()
+                            if (wide) Spacer(Modifier.weight(1f)) else coverBlock(Modifier.weight(1f))
+                            Column(Modifier.onGloballyPositioned { infoTopPx = it.positionInParent().y.toInt() }) { infoBlock() }
                         }
                     }
                 }
@@ -378,6 +392,62 @@ private val LkSheet = Color(0xFF11151F)
         }
         drawPath(body, ink, style = Stroke(width = 8f * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawCircle(head, radius = 8f * k, center = Offset(34f * k, 23f * k))
+    }
+}
+
+/** Previous / next in the Khaas line style (round strokes like the stickman K), not the stock Material arrows. */
+@Composable private fun LkSkip(forward: Boolean, size: Dp, tint: Color) {
+    Canvas(Modifier.size(size)) {
+        val k = this.size.minDimension / 108f
+        fun x(v: Float) = (if (forward) v else 108f - v) * k
+        val chevron = Path().apply { moveTo(x(32f), 30f * k); lineTo(x(62f), 54f * k); lineTo(x(32f), 78f * k) }
+        val st = Stroke(width = 9f * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawPath(chevron, tint, style = st)
+        drawLine(tint, Offset(x(78f), 30f * k), Offset(x(78f), 78f * k), strokeWidth = 9f * k, cap = StrokeCap.Round)
+    }
+}
+
+/** Play triangle with softly rounded corners, or two rounded pause bars: drawn, so it matches the Khaas look. */
+@Composable private fun LkPlayGlyph(playing: Boolean, size: Dp, tint: Color) {
+    Canvas(Modifier.size(size)) {
+        val s = this.size.minDimension
+        if (playing) {
+            val bw = s * 0.14f; val r = CornerRadius(bw / 3f)
+            drawRoundRect(tint, Offset(s * 0.30f, s * 0.24f), Size(bw, s * 0.52f), r)
+            drawRoundRect(tint, Offset(s * 0.56f, s * 0.24f), Size(bw, s * 0.52f), r)
+        } else {
+            val tri = Path().apply { moveTo(s * 0.36f, s * 0.24f); lineTo(s * 0.36f, s * 0.76f); lineTo(s * 0.78f, s * 0.50f); close() }
+            drawPath(tri, tint)
+            drawPath(tri, tint, style = Stroke(width = s * 0.07f, join = StrokeJoin.Round))
+        }
+    }
+}
+
+/**
+ * The wide cover: the picture runs edge to edge, from the very top of the screen (behind the status bar and the clock) down to the title,
+ * and fades into the dark page at the bottom. Its height follows where the title block starts, so it adapts to any screen.
+ */
+@Composable private fun LkWideCover(now: Now, accent: Color, ink: Color, cream: Color, modifier: Modifier) {
+    Box(modifier) {
+        AnimatedContent(
+            targetState = now.mediaId,
+            transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(220)) },
+            label = "lockWideCover"
+        ) { _ ->
+            val art = now.art
+            if (art != null) {
+                val image = remember(art) { art.asImageBitmap() }
+                Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(lerp(accent, ink, 0.55f), lerp(accent, ink, 0.85f)))), contentAlignment = Alignment.Center) {
+                    LkMark(96.dp, cream.copy(alpha = 0.35f), accent)
+                }
+            }
+        }
+        // darker at the top so the clock stays readable on any picture, and a long fade into the page at the bottom
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = 0.50f), 0.26f to Color.Transparent, 0.58f to Color.Transparent,
+            0.84f to ink.copy(alpha = 0.72f), 1f to ink)))
     }
 }
 
@@ -410,16 +480,9 @@ private val LkSheet = Color(0xFF11151F)
     }.getOrNull()
     var cameraId by remember(cameraManager) { mutableStateOf(findFlashCamera()) }
     var torchOn by remember { mutableStateOf(false) }
-    var permissionGranted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
-    val permissionRequest = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
-        permissionGranted = granted
-        if (granted) {
-            cameraId = findFlashCamera()
-            cameraId?.let { id -> runCatching { cameraManager.setTorchMode(id, true); torchOn = true } }
-        }
-    }
-    DisposableEffect(cameraManager, cameraId, permissionGranted) {
-        if (!permissionGranted || cameraId == null) return@DisposableEffect onDispose { }
+    // The torch needs no camera permission (Android lets any app switch the flash on), so Khaas does not ask for one.
+    DisposableEffect(cameraManager, cameraId) {
+        if (cameraId == null) return@DisposableEffect onDispose { }
         val callback = object : android.hardware.camera2.CameraManager.TorchCallback() {
             override fun onTorchModeChanged(id: String, enabled: Boolean) {
                 if (id == cameraId) torchOn = enabled
@@ -433,18 +496,11 @@ private val LkSheet = Color(0xFF11151F)
             .background(if (torchOn) accent.copy(alpha = 0.30f) else cream.copy(alpha = 0.10f))
             .border(1.dp, if (torchOn) accent.copy(alpha = 0.60f) else cream.copy(alpha = 0.14f), CircleShape)
             .bounceClick {
-                if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    permissionRequest.launch(android.Manifest.permission.CAMERA)
-                } else if (cameraId == null) {
-                    cameraId = findFlashCamera()
-                    val id = cameraId
-                    if (id == null) android.widget.Toast.makeText(ctx, "This device has no camera flash", android.widget.Toast.LENGTH_SHORT).show()
-                    else runCatching { cameraManager.setTorchMode(id, !torchOn); torchOn = !torchOn }
-                        .onFailure { android.widget.Toast.makeText(ctx, "Couldn't toggle the flashlight", android.widget.Toast.LENGTH_SHORT).show() }
-                } else {
-                    runCatching { cameraManager.setTorchMode(cameraId!!, !torchOn); torchOn = !torchOn }
-                        .onFailure { android.widget.Toast.makeText(ctx, "Couldn't toggle the flashlight", android.widget.Toast.LENGTH_SHORT).show() }
-                }
+                if (cameraId == null) cameraId = findFlashCamera()
+                val id = cameraId
+                if (id == null) android.widget.Toast.makeText(ctx, "This device has no camera flash", android.widget.Toast.LENGTH_SHORT).show()
+                else runCatching { cameraManager.setTorchMode(id, !torchOn); torchOn = !torchOn }
+                    .onFailure { android.widget.Toast.makeText(ctx, "Couldn't toggle the flashlight", android.widget.Toast.LENGTH_SHORT).show() }
             },
         contentAlignment = Alignment.Center
     ) {

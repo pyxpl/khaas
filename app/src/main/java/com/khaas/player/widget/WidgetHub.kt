@@ -132,26 +132,42 @@ object WidgetHub {
     }
 
     fun progress(ctx: Context, rv: RemoteViews, st: State) {
-        val pct = if (st.durationMs > 0L) (st.positionMs * 1000L / st.durationMs).toInt().coerceIn(0, 1000) else 0
-        rv.setProgressBar(R.id.w_progress, 1000, pct, false)
-        rv.setImageViewBitmap(R.id.w_heart, WidgetArt.heartProgress(px(ctx, 22), pct / 1000f))
+        val frac = if (st.durationMs > 0L) (st.positionMs.toFloat() / st.durationMs).coerceIn(0f, 1f) else 0f
+        rv.setImageViewBitmap(R.id.w_progress, WidgetArt.bar(px(ctx, 150), px(ctx, 14), frac, st.accent))
         rv.setTextViewText(R.id.w_elapsed, time(st.positionMs))
         rv.setTextViewText(R.id.w_duration, time(st.durationMs))
     }
 
+    private fun skipButtons(ctx: Context, rv: RemoteViews, prev: Int, next: Int) {
+        rv.setImageViewBitmap(prev, cached("skip|back") { WidgetArt.skip(px(ctx, 30), false) })
+        rv.setImageViewBitmap(next, cached("skip|fwd") { WidgetArt.skip(px(ctx, 30), true) })
+        rv.setViewPadding(prev, 0, 0, 0, 0); rv.setViewPadding(next, 0, 0, 0, 0)
+        rv.setOnClickPendingIntent(prev, key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+        rv.setOnClickPendingIntent(next, key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT))
+    }
+
+    /** Now Playing widget (4x2): cover on the left dissolving into the card, text and controls on the right. */
+    fun nowPlaying(ctx: Context, rv: RemoteViews, st: State, cover: Bitmap?) {
+        rv.setTextViewText(R.id.w_title, st.title)
+        rv.setTextViewText(R.id.w_artist, st.artist)
+        val bg = cached("np-bg|${st.accent}") { WidgetArt.wide(cover, st.accent, st.seed, px(ctx, 300), px(ctx, 150), 0.46f) }
+        rv.setImageViewBitmap(R.id.w_bg, bg)
+        play(ctx, rv, st, 44)
+        skipButtons(ctx, rv, R.id.w_prev, R.id.w_next)
+        progress(ctx, rv, st)
+        rv.setOnClickPendingIntent(R.id.w_root, open(ctx, 100))
+    }
+
+    /** Quick controls (4x1): a slim Khaas pill, cover on the left edge, song name, previous / play / next. */
     fun quick(ctx: Context, rv: RemoteViews, st: State, cover: Bitmap?) {
         rv.setTextViewText(R.id.q_title, st.title)
         rv.setTextViewText(R.id.q_artist, st.artist)
-        backdrop(ctx, rv, st, 280, 72, R.id.q_bg)
-        art(ctx, rv, cover, st.accent, 46, R.id.q_art)
+        rv.setImageViewBitmap(R.id.q_bg, cached("q-bg|${st.accent}") { WidgetArt.wide(cover, st.accent, st.seed, px(ctx, 280), px(ctx, 68), 0.26f) })
         val bmp = cached("quick-play|${st.playing}") { WidgetArt.playButton(px(ctx, 38), st.accent, st.playing) }
         rv.setImageViewBitmap(R.id.q_play, bmp)
         rv.setContentDescription(R.id.q_play, if (st.playing) "Pause" else "Play")
-        rv.setOnClickPendingIntent(R.id.q_prev, key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
         rv.setOnClickPendingIntent(R.id.q_play, key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
-        rv.setOnClickPendingIntent(R.id.q_next, key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT))
-        val pct = if (st.durationMs > 0L) (st.positionMs * 1000L / st.durationMs).toInt().coerceIn(0, 1000) else 0
-        rv.setProgressBar(R.id.q_progress, 1000, pct, false)
+        skipButtons(ctx, rv, R.id.q_prev, R.id.q_next)
         rv.setOnClickPendingIntent(R.id.q_root, open(ctx, 101))
     }
 
@@ -168,9 +184,8 @@ object WidgetHub {
         rv.setImageViewBitmap(R.id.p_play, play)
         rv.setViewPadding(R.id.p_play, 0, 0, 0, 0)
         rv.setContentDescription(R.id.p_play, if (st.playing) "Pause" else "Play")
-        rv.setOnClickPendingIntent(R.id.p_prev, key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
         rv.setOnClickPendingIntent(R.id.p_play, key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
-        rv.setOnClickPendingIntent(R.id.p_next, key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT))
+        skipButtons(ctx, rv, R.id.p_prev, R.id.p_next)
         rv.setOnClickPendingIntent(R.id.p_root, open(ctx, 102))
     }
 

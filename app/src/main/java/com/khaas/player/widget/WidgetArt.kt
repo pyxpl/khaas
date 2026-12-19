@@ -118,6 +118,71 @@ object WidgetArt {
         return out
     }
 
+    /**
+     * One picture for a whole widget: the cover runs edge to edge on the left ([coverFrac] of the width) and dissolves into the
+     * song-coloured card, so the text on the right never sits on a busy photo. No separate overlay views are needed.
+     */
+    fun wide(src: Bitmap?, accent: Int, seed: Int, w: Int, h: Int, coverFrac: Float): Bitmap {
+        val out = Bitmap.createBitmap(w.coerceAtLeast(2), h.coerceAtLeast(2), Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        val cw = (out.width * coverFrac).toInt().coerceIn(1, out.width)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (src != null) {
+            val want = cw.toFloat() / out.height
+            val sw: Int; val sh: Int
+            if (src.width.toFloat() / src.height > want) { sh = src.height; sw = (sh * want).toInt().coerceAtLeast(1) } else { sw = src.width; sh = (sw / want).toInt().coerceAtLeast(1) }
+            val l = (src.width - sw) / 2; val t = (src.height - sh) / 2
+            c.drawBitmap(src, Rect(l, t, l + sw, t + sh), Rect(0, 0, cw, out.height), p)
+        } else {
+            p.shader = LinearGradient(0f, 0f, cw.toFloat(), out.height.toFloat(), mix(accent, Color.WHITE, 0.2f), mix(accent, INK, 0.45f), Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, cw.toFloat(), out.height.toFloat(), p)
+            p.shader = null
+        }
+        val back = backdrop(accent, seed, out.width, out.height)
+        val layer = c.saveLayer(0f, 0f, out.width.toFloat(), out.height.toFloat(), null)
+        c.drawBitmap(back, 0f, 0f, null)
+        val m = Paint()
+        m.shader = LinearGradient(cw * 0.52f, 0f, cw.toFloat(), 0f, 0x00000000, -0x1000000, Shader.TileMode.CLAMP)
+        m.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        c.drawRect(0f, 0f, out.width.toFloat(), out.height.toFloat(), m)
+        c.restoreToCount(layer)
+        back.recycle()
+        return out
+    }
+
+    /** A thin Khaas progress line with a small heart where the song is now. Drawn as a picture, so the widget needs no progress-bar view. */
+    fun bar(w: Int, h: Int, frac: Float, accent: Int): Bitmap {
+        val out = Bitmap.createBitmap(w.coerceAtLeast(8), h.coerceAtLeast(6), Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val cy = out.height / 2f
+        val th = max(2f, out.height * 0.2f)
+        val x0 = out.height / 2f; val x1 = out.width - out.height / 2f
+        val x = x0 + (x1 - x0) * frac.coerceIn(0f, 1f)
+        p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = th; p.style = Paint.Style.STROKE
+        p.color = Color.parseColor("#44FFF4DF"); c.drawLine(x0, cy, x1, cy, p)
+        p.color = Color.parseColor("#FFFF4FB8"); if (x > x0) c.drawLine(x0, cy, x, cy, p)
+        c.drawBitmap(heartProgress(out.height, 1f), x - out.height / 2f, 0f, null)
+        return out
+    }
+
+    /** Previous / next in the Khaas stick-figure line style (round strokes), not the stock Material arrows. */
+    fun skip(px: Int, forward: Boolean): Bitmap {
+        val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val u = px / 108f
+        p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+        p.strokeWidth = 9f * u; p.color = Color.parseColor("#FFFFF4DF")
+        if (!forward) { c.save(); c.scale(-1f, 1f, px / 2f, px / 2f) }
+        val path = Path()
+        path.moveTo(32f * u, 30f * u); path.lineTo(62f * u, 54f * u); path.lineTo(32f * u, 78f * u)
+        c.drawPath(path, p)
+        c.drawLine(78f * u, 30f * u, 78f * u, 78f * u, p)
+        if (!forward) c.restore()
+        return out
+    }
+
     private fun squirclePath(s: Float, inset: Float, r: Float): RectF = RectF(inset, inset, s - inset, s - inset)
 
     /** A white heart that fills pink from the bottom by [frac] (0..1). Used as the progress heart of the widgets. */

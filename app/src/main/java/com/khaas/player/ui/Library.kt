@@ -332,6 +332,9 @@ object SelectionDock {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+/** Set once near the top of the app from Settings > Song tags. */
+val LocalShowSongTags = compositionLocalOf { true }
+
 @Composable fun TrackRow(
     vm: PlayerVM, t: Track, current: Boolean, onRemove: (() -> Unit)? = null,
     locatePulse: Int = 0, selectionMode: Boolean = false, selected: Boolean = false,
@@ -341,8 +344,7 @@ object SelectionDock {
     val primary = MaterialTheme.colorScheme.primary
     val favs by vm.favIds.collectAsState()
     val tagMap by vm.tagMap.collectAsState()
-    val showTagsPref by rememberExtra()
-    val songTags = if (showTagsPref.showSongTags) tagMap[t.mediaId].orEmpty() else emptyList()
+    val songTags = if (LocalShowSongTags.current) tagMap[t.mediaId].orEmpty() else emptyList()
     val nudgeX = remember(t.mediaId) { Animatable(0f) }
     val density = LocalDensity.current.density
     LaunchedEffect(locatePulse) {

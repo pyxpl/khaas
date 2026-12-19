@@ -34,6 +34,8 @@ data class ExtraPrefs(
     val defaultFonts: Boolean = false,        // true = the phone's normal fonts; false = Monaspace Radon Bold for the whole app
     val lyricParts: Int = 2,                  // a long lyric line is split into at most this many short lines (1 = keep one line)
     val autoBackup: Boolean = true,           // keep a copy of your data in the Khaas folder so it survives uninstalling
+    val offlineMode: Boolean = false,         // true = Khaas never uses the internet (lyrics search, covers, translation, downloads)
+    val homeHero: Boolean = false,            // the "now playing" player card under the greeting picture on Home (off by default)
     val showGreeting: Boolean = true,         // false = Home has no festival / daily greeting picture
     val fxAnim: Boolean = true,               // theme animations (backgrounds, effects, buttons) on / off for the six fx themes
     val fxOptimized: Boolean = true,          // optimized: theme animations capped at 40 fps, lighter drawing
@@ -79,7 +81,7 @@ data class ExtraPrefs(
     val lockLyrics: Boolean = true,           // the current lyric line (when the song has synced lyrics)
     val lockSeek: Boolean = true,             // progress bar
     val lockBattery: Boolean = false,         // battery level in the top corner
-    val lockCover: String = "SQUARE",         // SQUARE (soft square) | ROUND (vinyl: spins up and winds down) | HIDDEN (pulsing orb)
+    val lockCover: String = "WIDE",           // WIDE (full-width, up behind the clock) | SQUARE (soft square) | ROUND (vinyl: spins up and winds down) | HIDDEN (pulsing orb)
     val lockBg: String = "ART",               // AURA (accent glow) | ART (blurred cover) | BLACK
     val lockFlow: Boolean = false,            // slow moving, beat-reactive colour behind everything (off by default = still, saves battery)
     /** Read-only mirror of the Battery power saver switch (stored by [com.khaas.player.settings.SettingsStore]); never written from here. */
@@ -114,6 +116,8 @@ object ExtraStore {
     private val miniStyleK    = stringPreferencesKey("x_miniStyle")
     private val startPageK    = stringPreferencesKey("x_startPage")
     private val homeOnK       = booleanPreferencesKey("x_homeEnabled")
+    private val offlineK      = booleanPreferencesKey("x_offlineMode")
+    private val homeHeroK     = booleanPreferencesKey("x_homeHero")
     private val greetK        = booleanPreferencesKey("x_showGreeting")
     private val showSongTagsK = booleanPreferencesKey("x_showSongTags")
     private val songFillK     = booleanPreferencesKey("x_songFill")
@@ -187,6 +191,8 @@ object ExtraStore {
             miniStyle          = p[miniStyleK]    ?: d.miniStyle,
             startPage          = p[startPageK]    ?: d.startPage,
             homeEnabled        = p[homeOnK]       ?: d.homeEnabled,
+            offlineMode        = p[offlineK]      ?: d.offlineMode,
+            homeHero           = p[homeHeroK]     ?: d.homeHero,
             showGreeting       = p[greetK]        ?: d.showGreeting,
             showSongTags       = p[showSongTagsK] ?: d.showSongTags,
             songFill           = p[songFillK]     ?: d.songFill,
@@ -229,7 +235,7 @@ object ExtraStore {
             lockLyrics         = p[lockLyricsK] ?: d.lockLyrics,
             lockSeek           = p[lockSeekK] ?: d.lockSeek,
             lockBattery        = p[lockBatteryK] ?: d.lockBattery,
-            lockCover          = (p[lockCoverK] ?: d.lockCover).takeIf { it in setOf("SQUARE", "ROUND", "HIDDEN") } ?: d.lockCover,
+            lockCover          = (p[lockCoverK] ?: d.lockCover).takeIf { it in setOf("WIDE", "SQUARE", "ROUND", "HIDDEN") } ?: d.lockCover,
             lockBg             = (p[lockBgK] ?: d.lockBg).takeIf { it in setOf("AURA", "ART", "BLACK") } ?: d.lockBg,
             lockFlow           = p[lockFlowK] ?: d.lockFlow,
             powerSaver         = p[saverKey] ?: false,
@@ -268,6 +274,8 @@ object ExtraStore {
             e[miniStyleK]    = n.miniStyle
             e[startPageK]    = n.startPage
             e[homeOnK]       = n.homeEnabled
+            e[offlineK]      = n.offlineMode
+            e[homeHeroK]     = n.homeHero
             e[greetK]        = n.showGreeting
             e[showSongTagsK] = n.showSongTags
             e[songFillK]     = n.songFill

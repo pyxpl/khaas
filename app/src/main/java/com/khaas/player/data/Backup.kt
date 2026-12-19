@@ -49,7 +49,7 @@ object Backup {
         "x_waveSeek", "x_stickReact", "x_stickAcc", "x_charStyle", "x_stickLoud", "x_islandMode", "x_islandFollowTheme", "x_islandChange",
         "x_islandStick", "x_islandWave", "x_islandBottom", "x_islandOffset", "x_islandScale", "x_islandOpacity",
         "x_islandTap", "x_islandDouble", "x_islandLong", "x_islandSwipeX", "x_islandSwipeUp", "x_peek",
-        "x_miniStyle", "x_startPage", "x_homeEnabled", "x_showGreeting", "x_autoBackup",
+        "x_miniStyle", "x_startPage", "x_homeEnabled", "x_showGreeting", "x_homeHero", "x_offlineMode", "x_autoBackup",
         "x_lyricParts", "x_defaultFonts", "x_islandLyrics", "x_islandLyricsX", "x_shStyle", "x_shRatio", "x_shTint",
         "x_shFont", "x_shTextAlign", "x_shTrack", "x_shAlbum", "x_shBrand", "x_shProgress", "x_shWave", "x_shFormat",
         "x_shTextScale", "x_shLyricScale", "x_shCoverScale", "x_cpOn", "x_cpMode", "x_cpPreset", "x_cpHue", "x_cpBright",

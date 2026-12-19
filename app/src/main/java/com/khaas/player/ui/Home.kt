@@ -157,7 +157,7 @@ private fun homeMotionOn() = AppState.foreground && !AppState.playerOpen && !App
                     Spacer(Modifier.height(if (pic) 190.dp else 6.dp).fillMaxWidth().then(
                         if (pic) Modifier.clickable(interactionSource = noRipple, indication = null) { fullPicture = true } else Modifier
                     ))
-                    Reveal(2) { HeroSlot(vm, recent, added, onOpenPlayer) }
+                    if (x.homeHero) Reveal(2) { HeroSlot(vm, recent, added, onOpenPlayer) }
                 }
             }
 

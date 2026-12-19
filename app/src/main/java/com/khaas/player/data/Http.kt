@@ -67,8 +67,15 @@ private object PublicInternetDns : Dns {
 
 /** One connection pool/dispatcher for all network features. Long jobs derive a client with newBuilder(). */
 object AppHttp {
+    /** Offline mode (Settings > Privacy): while true, nothing at all leaves the phone. Set from the saved setting at app start. */
+    @Volatile var offline: Boolean = false
+
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                if (offline) throw IOException("Offline mode is on: Khaas is not using the internet")
+                chain.proceed(chain.request())
+            }
             .dns(PublicInternetDns)
             .retryOnConnectionFailure(true)
             .connectTimeout(20, TimeUnit.SECONDS)

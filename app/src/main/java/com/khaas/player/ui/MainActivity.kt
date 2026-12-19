@@ -171,8 +171,10 @@ fun applyRefresh(act: ComponentActivity, fps: Int) {
     // the lock-screen player may show over the phone's own lock screen
     LaunchedEffect(p.lockScreenPlayer, now != null) { act.setShowWhenLocked(p.lockScreenPlayer && now != null) }
 
+    val songTagsOn by rememberExtra()          // read once here, so song rows do not each open their own settings reader
     // our own spring-bounce replaces Android's default stretch overscroll
     CompositionLocalProvider(
+        LocalShowSongTags provides songTagsOn.showSongTags,
         LocalOverscrollConfiguration provides null,
         LocalGlassHaptics provides (theme.isLensLayout && p.glassHaptics),
         LocalReduceMotion provides saver

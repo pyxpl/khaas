@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.File
+import kotlinx.coroutines.launch
 import java.io.PrintWriter
 import java.io.StringWriter
 
@@ -32,16 +33,23 @@ class KhaasApplication : Application(), androidx.work.Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // Offline mode: follow the saved setting for the whole life of the app (every network call goes through AppHttp).
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
+            runCatching { com.khaas.player.settings.ExtraStore.flow(this@KhaasApplication).collect { com.khaas.player.data.AppHttp.offline = it.offlineMode } }
+        }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            // A failed background job (a lyrics download, a cover lookup) must not close the music app: it is noted in its own file and the
+            // app carries on. Real errors (out of memory...), the main thread and everything else stop and show the crash note as before.
+            val background = (t.name.startsWith("DefaultDispatcher-worker") || t.name.startsWith("OkHttp ")) && e !is Error
             runCatching {
                 val sw = StringWriter(); e.printStackTrace(PrintWriter(sw))
-                File(filesDir, "crash-last.txt").writeText(
-                    "Khaas crash · thread ${t.name} · ${java.util.Date()}\n" +
+                File(filesDir, if (background) "background-last.txt" else "crash-last.txt").writeText(
+                    "Khaas ${if (background) "background error" else "crash"} · thread ${t.name} · ${java.util.Date()}\n" +
                     "Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}\n\n" + sw.toString()
                 )
             }
-            previous?.uncaughtException(t, e)
+            if (!background) previous?.uncaughtException(t, e)
         }
     }
 }

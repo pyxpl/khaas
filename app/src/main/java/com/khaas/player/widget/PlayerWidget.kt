@@ -37,14 +37,7 @@ class PlayerWidget : AppWidgetProvider() {
             val state = WidgetHub.state(ctx)
             val cover = WidgetHub.cover(ctx)
             val rv = RemoteViews(ctx.packageName, R.layout.widget_nowplaying)
-            rv.setTextViewText(R.id.w_title, state.title)
-            rv.setTextViewText(R.id.w_artist, state.artist)
-            WidgetHub.backdrop(ctx, rv, state, 300, 150)
-            WidgetHub.art(ctx, rv, cover, state.accent, 200, radiusFrac = 0f)      // edge-to-edge cover, clipped by the widget's own corners
-            WidgetHub.play(ctx, rv, state, 44)
-            WidgetHub.nav(ctx, rv)
-            WidgetHub.progress(ctx, rv, state)
-            rv.setOnClickPendingIntent(R.id.w_root, WidgetHub.open(ctx, 100))
+            WidgetHub.nowPlaying(ctx, rv, state, cover)
             manager.updateAppWidget(ids, rv)
         }
     }

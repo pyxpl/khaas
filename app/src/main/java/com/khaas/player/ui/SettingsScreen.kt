@@ -521,6 +521,7 @@ private val LocalSectionCounter = compositionLocalOf { SectionCounter() }
         Section("Home & mini player") {
             Toggle("Home screen", "Turn off to remove the Home tab. Library, EQ and Settings stay exactly as they are.", x.homeEnabled) { b -> ux { it.copy(homeEnabled = b) } }
             if (x.homeEnabled) {
+                Toggle("Player card on Home", "A small copy of the player (cover, title, progress, buttons) under the greeting picture. Off = a cleaner Home; tap the mini player at the bottom to open the player.", x.homeHero) { b -> ux { it.copy(homeHero = b) } }
                 Toggle("Greeting picture", "The festival or everyday picture at the top of Home. Turn off for a cleaner Home; you can also hide it with the eye button on the picture itself.", x.showGreeting) { b -> ux { it.copy(showGreeting = b) } }
                 Label("Open Khaas on")
                 Choices(listOf("HOME" to "Home", "LIBRARY" to "Library"), x.startPage) { v -> ux { it.copy(startPage = v) } }
@@ -564,7 +565,7 @@ private val LocalSectionCounter = compositionLocalOf { SectionCounter() }
                 Toggle("Progress bar", null, x.lockSeek) { b -> ux { it.copy(lockSeek = b) } }
                 Toggle("Battery level", "A small percentage in the top corner.", x.lockBattery) { b -> ux { it.copy(lockBattery = b) } }
                 Label("Cover")
-                Choices(listOf("SQUARE" to "Soft square", "ROUND" to "Vinyl", "HIDDEN" to "Glow orb"), x.lockCover) { v -> ux { it.copy(lockCover = v) } }
+                Choices(listOf("WIDE" to "Full width", "SQUARE" to "Soft square", "ROUND" to "Vinyl", "HIDDEN" to "Glow orb"), x.lockCover) { v -> ux { it.copy(lockCover = v) } }
                 Label("Background")
                 Choices(listOf("AURA" to "Aurora", "ART" to "Blurred cover", "BLACK" to "Black"), x.lockBg) { v -> ux { it.copy(lockBg = v) } }
                 if (x.lockBg != "BLACK") Toggle("Moving glow", "Colour behind the screen drifts slowly and swells with the bass. Turn off for a still background.", x.lockFlow) { b -> ux { it.copy(lockFlow = b) } }
@@ -735,6 +736,11 @@ private val LocalSectionCounter = compositionLocalOf { SectionCounter() }
                 GlassOutlinedButton({ vm.scan() }) { Text(if (vm.scanning) "Scanning…" else "Rescan music") }
             }
             vm.scanMessage?.let { Note(it, status = true) }
+        }
+        Section("Privacy") {
+            val priv by rememberExtra()
+            Toggle("Offline mode", "Khaas never uses the internet: no online lyrics, covers, translation or downloads. Nothing about your music leaves the phone. Your own files, saved lyrics and everything already downloaded keep working. Off = online features work as set.", priv.offlineMode) { b -> saveExtra(ctx) { it.copy(offlineMode = b) } }
+            Note("Khaas has no ads, no tracking and no analytics, and it asks for no camera or contacts. When online features are on, only the song title and artist are sent to the lyrics and cover sites.")
         }
         Section("About") {
             Row(
