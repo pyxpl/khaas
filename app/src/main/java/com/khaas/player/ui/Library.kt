@@ -331,10 +331,10 @@ object SelectionDock {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 /** Set once near the top of the app from Settings > Song tags. */
 val LocalShowSongTags = compositionLocalOf { true }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun TrackRow(
     vm: PlayerVM, t: Track, current: Boolean, onRemove: (() -> Unit)? = null,
     locatePulse: Int = 0, selectionMode: Boolean = false, selected: Boolean = false,
