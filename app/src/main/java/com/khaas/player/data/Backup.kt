@@ -54,7 +54,7 @@ object Backup {
         "x_shFont", "x_shTextAlign", "x_shTrack", "x_shAlbum", "x_shBrand", "x_shProgress", "x_shWave", "x_shFormat",
         "x_shTextScale", "x_shLyricScale", "x_shCoverScale", "x_cpOn", "x_cpMode", "x_cpPreset", "x_cpHue", "x_cpBright",
         "x_reelTemplate", "x_reelOled", "x_reelCamera", "x_fullScreenApp", "x_swipeGain", "x_lockOver", "x_lockReturn",
-        "x_lockClock", "x_lockEq", "x_lockEqColor", "x_lockLyrics", "x_lockSeek", "x_lockBattery", "x_lockCover", "x_lockBg", "x_lockFlow", "x_fxAnim", "x_fxOptimized"
+        "x_lockClock", "x_lockEq", "x_lockEqColor", "x_lockLyrics", "x_lockSeek", "x_lockBattery", "x_showSongTags", "x_lockCover", "x_lockBg", "x_lockFlow", "x_fxAnim", "x_fxOptimized"
     )
     private val SP_FILES = listOf("stickmen", "lyrics_pick", "art-cover-selection", "khaas_games")
     private val FILE_DIRS = listOf("lyrics", "lyrics_edited", "art-covers")

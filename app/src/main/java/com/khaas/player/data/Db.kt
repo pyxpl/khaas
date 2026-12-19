@@ -153,6 +153,7 @@ fun songsLetterQuery(q: String, key: SortKey): SimpleSQLiteQuery {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(t: List<Track>)
     @Query("DELETE FROM tracks") suspend fun clear()
     @Query("SELECT mediaId FROM tracks") suspend fun allIds(): List<Long>
+    @Query("SELECT * FROM tracks") suspend fun allRows(): List<Track>
     @Query("SELECT mediaId FROM tracks WHERE allowed=1 ORDER BY title COLLATE NOCASE") suspend fun playableIds(): List<Long>
     @Query("SELECT * FROM tracks WHERE mediaId IN (:ids)") suspend fun byIds(ids: List<Long>): List<Track>
     @Query("DELETE FROM tracks WHERE mediaId IN (:ids)") suspend fun deleteIds(ids: List<Long>)

@@ -235,6 +235,7 @@ fun applyRefresh(act: ComponentActivity, fps: Int) {
                 val miniOrb = when (extra.miniStyle) { "ORB" -> true; "SLAB" -> false; else -> theme.isLensLayout }
                 var locateRequest by rememberSaveable { mutableIntStateOf(0) }
                 var showPlayer by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(vm.pendingDetail) { if (vm.pendingDetail != null) { tab = 1; showPlayer = false } }
                 val pendingNotificationAction = vm.pendingNotificationAction
                 LaunchedEffect(pendingNotificationAction, now?.mediaId) {
                     if (pendingNotificationAction != null && now != null) {

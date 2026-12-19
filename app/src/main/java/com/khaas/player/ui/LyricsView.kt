@@ -112,8 +112,9 @@ import kotlin.math.abs
             val distance = if (idx >= 0) abs(i - idx) else 0
             // the blur animation only exists while the lens focus effect is on; otherwise no line pays for it
             val lineBlur = if (focusLens) {
-                val blurTarget = if (distance > 1) ((distance - 1).coerceAtMost(5) * 0.8f).dp else 0.dp
-                animateDpAsState(blurTarget, animationSpec = tween(320), label = "lensLyricFocus").value
+                // gentler: at most 3 soft steps, so far lines cost less to draw and the text stays readable
+                val blurTarget = if (distance > 1) ((distance - 1).coerceAtMost(3) * 0.7f).dp else 0.dp
+                animateDpAsState(blurTarget, animationSpec = tween(260), label = "lensLyricFocus").value
             } else 0.dp
             Column(
                 Modifier.fillMaxWidth()

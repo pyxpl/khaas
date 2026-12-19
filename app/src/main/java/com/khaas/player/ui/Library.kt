@@ -139,6 +139,10 @@ fun placeholderColors(seed: String): Pair<Color, Color> {
     LaunchedEffect(vm.scrollTopRequest) {
         if (vm.scrollTopPending) { detail = null; tab = 0 }
     }
+    LaunchedEffect(vm.pendingDetail) {
+        val pd = vm.pendingDetail
+        if (pd != null) { searching = false; q = ""; vm.query.value = ""; selectionMode = false; selectedIds = emptySet(); detail = pd; vm.consumePendingDetail() }
+    }
     BackHandler(enabled = detail != null) { detail = null }
     BackHandler(enabled = detail == null && selectionMode) { selectionMode = false; selectedIds = emptySet() }
     val d = detail
@@ -337,7 +341,8 @@ object SelectionDock {
     val primary = MaterialTheme.colorScheme.primary
     val favs by vm.favIds.collectAsState()
     val tagMap by vm.tagMap.collectAsState()
-    val songTags = tagMap[t.mediaId].orEmpty()
+    val showTagsPref by rememberExtra()
+    val songTags = if (showTagsPref.showSongTags) tagMap[t.mediaId].orEmpty() else emptyList()
     val nudgeX = remember(t.mediaId) { Animatable(0f) }
     val density = LocalDensity.current.density
     LaunchedEffect(locatePulse) {
@@ -385,7 +390,7 @@ object SelectionDock {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${t.artist} • ${t.album}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), modifier = Modifier.weight(1f, fill = false))
-                        if (songTags.isNotEmpty()) { Spacer(Modifier.width(6.dp)); CompactTags(songTags) }
+                        if (songTags.isNotEmpty()) { Spacer(Modifier.width(6.dp)); CompactTags(songTags) { vm.openTag(it) } }
                     }
                 }
                 if (selectionMode) {
@@ -503,6 +508,7 @@ object SelectionDock {
             1 -> withContext(Dispatchers.IO) { vm.db.tracks().byArtist(d.name) }
             2 -> vm.smartList(d.name)
             4 -> vm.genreTracks(d.name)
+            5 -> withContext(Dispatchers.IO) { vm.db.tags().tracksWith(d.id) }
             else -> vm.playlistTracks(d.id)
         }
     }
@@ -528,7 +534,7 @@ object SelectionDock {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(30.dp)) }
-            Text(if (isGenre) "Genre · ${d.name}" else d.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (isGenre) "Genre · ${d.name}" else if (d.kind == 5) "Tag · ${d.name}" else d.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (isPlaylist) Box {
                 IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Playlist options") }
                 DropdownMenu(menu, { menu = false }) {
@@ -544,7 +550,7 @@ object SelectionDock {
         }
         Box(Modifier.weight(1f).fillMaxWidth().glass(RoundedCornerShape(24.dp))) {
             if (rows.isEmpty()) Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(when (d.kind) { 2 -> "Nothing here yet."; 3 -> "Empty playlist.\nLong-press any song and choose Add to playlist."; 4 -> "No songs in this genre."; else -> "No songs." }, textAlign = TextAlign.Center)
+                Text(when (d.kind) { 2 -> "Nothing here yet."; 3 -> "Empty playlist.\nLong-press any song and choose Add to playlist."; 4 -> "No songs in this genre."; 5 -> "No songs have this tag."; else -> "No songs." }, textAlign = TextAlign.Center)
             }
             LazyColumn(Modifier.fillMaxSize().springBounce(), contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp + lensInset())) {
                 items(rows.size, key = { rows[it].mediaId }) { i ->
@@ -925,14 +931,16 @@ private object SpiderMiniShape : androidx.compose.ui.graphics.Shape {
 }
 
 
-/** Tiny song tags: the first as a small coloured label, any others as little dots (max 3 more). Fixed small height. */
-@Composable fun CompactTags(tags: List<com.khaas.player.data.Tag>) {
-    val first = tags.first()
-    val c = Color(first.color)
+/** Tiny song tags: up to 3 small clickable labels (+n for the rest). Tapping one opens all songs with that tag. Fixed small height. */
+@Composable fun CompactTags(tags: List<com.khaas.player.data.Tag>, onTag: (com.khaas.player.data.Tag) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(first.name, fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (c.luminance() < 0.48f) Color.White else Color(0xFF171717),
-            modifier = Modifier.widthIn(max = 54.dp).clip(RoundedCornerShape(50)).background(c).padding(horizontal = 5.dp, vertical = 1.dp))
-        tags.drop(1).take(3).forEach { Box(Modifier.size(5.dp).clip(CircleShape).background(Color(it.color))) }
+        tags.take(3).forEach { tg ->
+            val c = Color(tg.color)
+            Text(tg.name, fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (c.luminance() < 0.48f) Color.White else Color(0xFF171717),
+                modifier = Modifier.widthIn(max = 54.dp).clip(RoundedCornerShape(50)).background(c)
+                    .clickable { onTag(tg) }.padding(horizontal = 5.dp, vertical = 2.dp))
+        }
+        if (tags.size > 3) Text("+${tags.size - 3}", fontSize = 8.sp, lineHeight = 9.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
     }
 }

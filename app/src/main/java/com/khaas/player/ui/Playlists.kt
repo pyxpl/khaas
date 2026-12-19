@@ -30,7 +30,7 @@ import com.khaas.player.data.SortKey
 import com.khaas.player.data.Track
 import kotlin.math.roundToInt
 
-/** What a detail page shows. kind: 0 album, 1 artist, 2 smart list (name = fav | most | recent | added), 3 playlist (id), 4 genre (name = normalized genre). */
+/** What a detail page shows. kind: 0 album, 1 artist, 2 smart list (name = fav | most | recent | added), 3 playlist (id), 4 genre (name = normalized genre), 5 tag (id = tag id). */
 class Detail(val kind: Int, val name: String, val id: Long = 0L) {
     val title: String get() = when (kind) {
         2 -> smartTitle(name)

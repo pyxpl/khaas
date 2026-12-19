@@ -444,6 +444,7 @@ private val LocalSectionCounter = compositionLocalOf { SectionCounter() }
         Section("Library") {
             val fillPrefs by rememberExtra()
             Toggle("Fill songs by progress", "Each song in the Library fills from the left by how much of it you have really listened to. Every theme draws its own fill: glass capsule, frosted glass, iPod blue bar, crayon hatching, comic halftone. Turn off for plain rows.", fillPrefs.songFill) { b -> saveExtra(ctx) { it.copy(songFill = b) } }
+            Toggle("Song tags", "Show small tags next to song names. Tap a tag to see every song that has it. Off = hide them in lists.", fillPrefs.showSongTags) { b -> saveExtra(ctx) { it.copy(showSongTags = b) } }
             Toggle("Floating quick actions", "Show a small Library button for back to top, locate the playing song and shuffle all.", p.quickFab) { b -> up { it.copy(quickFab = b) } }
             Toggle("Download alternative album covers", "When enabled, Khaas looks for up to five distinct covers per album using Deezer, iTunes and Cover Art Archive. All alternatives stay in the app cache and are copied to Internal storage / Khaas / backup when All files access is granted. Use the arrows on the player artwork to cycle; the selected cover is embedded in MP3, FLAC or M4A after you finish switching (All files access required).", p.onlineArt) { b -> up { it.copy(onlineArt = b) } }
             GlassButton(

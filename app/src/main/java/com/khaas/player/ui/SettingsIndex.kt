@@ -9,6 +9,7 @@ internal val SETTINGS_INDEX: List<SettingHit> = listOf(
     SettingHit("Folders", "Folders", ""),
     SettingHit("Audio", "Audio", ""),
     SettingHit("Direct output (no DSP)", "Audio", "Nothing touches the audio between the decoder and the output: no EQ, no fades. Hi-res files stay hi-res (32-bit float). Android's own mixer may still resample unless you use a USB DAC."),
+    SettingHit("Song tags", "Library", "Show small tags next to song names. Tap a tag to see every song that has it."),
     SettingHit("Playback", "Playback", ""),
     SettingHit("Skip silence", "Playback", "Jumps over silent gaps (useful for podcasts and audiobooks)."),
     SettingHit("Play together with other apps", "Playback", "Do not pause when another app plays sound (e.g. keep music while a video plays). Off = normal behaviour: the other app takes over."),

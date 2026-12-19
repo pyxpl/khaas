@@ -138,6 +138,13 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
         private set
     fun requestScrollTop() { scrollTopPending = true; scrollTopRequest++ }
     fun consumeScrollTop() { scrollTopPending = false }
+
+    /** "Open this page in the Library" request (artist name tapped in the player, tag chip tapped on a song). */
+    var pendingDetail by mutableStateOf<Detail?>(null)
+        private set
+    fun openArtist(name: String) { if (name.isNotBlank()) pendingDetail = Detail(1, name) }
+    fun openTag(tag: com.khaas.player.data.Tag) { pendingDetail = Detail(5, tag.name, tag.id) }
+    fun consumePendingDetail() { pendingDetail = null }
     private val sortFlow = rawPrefs.map { SortKey.of(it.sortKey) to it.sortAsc }.distinctUntilChanged()
     val songs = combine(query.debounce(180), sortFlow) { q, so -> Triple(q, so.first, so.second) }.flatMapLatest { (q, key, asc) ->
         Pager(PagingConfig(pageSize = 60, prefetchDistance = 40, initialLoadSize = 120, enablePlaceholders = true, jumpThreshold = 120)) {
@@ -407,7 +414,7 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
                         if (info != engineInfo) engineInfo = info
                     }
                 }
-                delay(if (c?.isPlaying == true && loopB > 0L) 60L else if (c?.isPlaying == true) 200L else 1000L)   // preserve 5Hz lyric timing; 1Hz while paused
+                delay(if (c?.isPlaying == true && loopB > 0L) 60L else if (c?.isPlaying == true) 100L else 1000L)   // 10Hz: lyric lines change on time instead of up to 0.2 s late; 1Hz while paused
             }
         }
     }

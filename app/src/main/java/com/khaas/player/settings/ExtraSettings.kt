@@ -37,6 +37,7 @@ data class ExtraPrefs(
     val showGreeting: Boolean = true,         // false = Home has no festival / daily greeting picture
     val fxAnim: Boolean = true,               // theme animations (backgrounds, effects, buttons) on / off for the six fx themes
     val fxOptimized: Boolean = true,          // optimized: theme animations capped at 40 fps, lighter drawing
+    val showSongTags: Boolean = true,         // small clickable tags next to song names in lists
     val songFill: Boolean = true,             // Library rows fill from the left by how much of the song was heard (every theme has its own look)
     val homeEnabled: Boolean = true,          // false = no Home tab at all; the other tabs stay exactly as they are
     val islandLyrics: Boolean = true,         // island shows the current lyric line (single line) when the song has synced lyrics
@@ -114,6 +115,7 @@ object ExtraStore {
     private val startPageK    = stringPreferencesKey("x_startPage")
     private val homeOnK       = booleanPreferencesKey("x_homeEnabled")
     private val greetK        = booleanPreferencesKey("x_showGreeting")
+    private val showSongTagsK = booleanPreferencesKey("x_showSongTags")
     private val songFillK     = booleanPreferencesKey("x_songFill")
     private val fxAnimK       = booleanPreferencesKey("x_fxAnim")
     private val fxOptK        = booleanPreferencesKey("x_fxOptimized")
@@ -186,6 +188,7 @@ object ExtraStore {
             startPage          = p[startPageK]    ?: d.startPage,
             homeEnabled        = p[homeOnK]       ?: d.homeEnabled,
             showGreeting       = p[greetK]        ?: d.showGreeting,
+            showSongTags       = p[showSongTagsK] ?: d.showSongTags,
             songFill           = p[songFillK]     ?: d.songFill,
             fxAnim             = p[fxAnimK]       ?: d.fxAnim,
             fxOptimized        = p[fxOptK]        ?: d.fxOptimized,
@@ -266,6 +269,7 @@ object ExtraStore {
             e[startPageK]    = n.startPage
             e[homeOnK]       = n.homeEnabled
             e[greetK]        = n.showGreeting
+            e[showSongTagsK] = n.showSongTags
             e[songFillK]     = n.songFill
             e[fxAnimK]       = n.fxAnim
             e[fxOptK]        = n.fxOptimized

@@ -274,7 +274,7 @@ private enum class Slot { TOP, ART, INFO, CTRL, LYRICS }
             },
             info = {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                    Box(Modifier.morph("title", true)) { TitleBlock(now) }
+                    Box(Modifier.morph("title", true)) { TitleBlock(now, onArtist = { vm.openArtist(now.artist); onClose() }) }
                 }
             },
             ctrl = {
@@ -360,7 +360,7 @@ private enum class Slot { TOP, ART, INFO, CTRL, LYRICS }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                 ArtWithCrowd(vm, now, p.animatedArt, Modifier.size(minOf(maxWidth, maxHeight)).morph("art", true), gestures, crowd, p.onlineArt)
             }
-            Box(Modifier.morph("title", true)) { TitleBlock(now) }
+            Box(Modifier.morph("title", true)) { TitleBlock(now, onArtist = { vm.openArtist(now.artist); onClose() }) }
             SeekBar(vm)
             Controls(vm, now)
             ExtraControls(vm)
@@ -493,10 +493,11 @@ private enum class Slot { TOP, ART, INFO, CTRL, LYRICS }
     }
 }
 
-@Composable fun TitleBlock(now: Now) {
+@Composable fun TitleBlock(now: Now, onArtist: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Text(now.title, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(now.artist, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
+        Text(now.artist, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+            modifier = if (onArtist != null) Modifier.clickable(onClick = onArtist) else Modifier)
         now.quality?.let { q ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
                 q.badge()?.let { Text(it, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) }

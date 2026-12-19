@@ -18,7 +18,10 @@ class LibraryScanner(private val ctx: Context, private val db: Db) {
         val rules = db.rules().rules()
         val white = rules.filter { it.mode == 0 }.map { it.path }
         val black = rules.filter { it.mode == 1 }.map { it.path }
-        val existing = db.tracks().allIds().toHashSet()
+        // Old rows by id: a scan only writes the songs that are new or really changed, so the Library lists do not reload and flicker.
+        val oldRows = HashMap<Long, Track>()
+        db.tracks().allRows().forEach { oldRows[it.mediaId] = it }
+        val existing = oldRows.keys.toHashSet()
         val found = HashSet<Long>(maxOf(16, existing.size))
         val batch = ArrayList<Track>(500)
         var count = 0
@@ -54,12 +57,16 @@ class LibraryScanner(private val ctx: Context, private val db: Db) {
                     val normalizedGenre = GenreResolver.normalize(rawGenre) ?: "other"
                     val language = LangDetect.fromTag(rawGenre)
                         ?: LangDetect.detect("$title $artist $album $rawGenre")
-                    batch += Track(
+                    val fresh = Track(
                         id, audioUri(id).toString(), title, artist, album,
                         c.getLong(4), c.getLong(5), c.getInt(6) % 1000, folder,
                         c.getString(8) ?: "", isAllowed, c.getLong(9), c.getInt(10),
                         rawGenre, c.getString(12) ?: "", normalizedGenre, language.name
                     )
+                    val old = oldRows[id]
+                    // keep the "love matched" flag of an existing row; skip the write completely when nothing changed
+                    if (old == null) batch += fresh
+                    else if (old != fresh.copy(loveMatched = old.loveMatched)) batch += fresh.copy(loveMatched = old.loveMatched)
                     found += id
                     count++
                     if (isAllowed) allowedCount++
